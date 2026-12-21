@@ -1,0 +1,14 @@
+node_modules/
+.env
+.env.*
+!.env.example
+dist/
+data/
+logs/
+tmp/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.zip
+project_export.txt
