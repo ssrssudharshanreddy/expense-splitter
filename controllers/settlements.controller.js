@@ -1,15 +1,12 @@
-import mongoose from 'mongoose';
 import { z } from 'zod';
 import Group from '../models/Group.js';
 import Membership from '../models/Membership.js';
 import Settlement from '../models/Settlement.js';
+import { PAYMENT_METHODS, SAFE_USER_FIELDS } from '../utils/constants.js';
+import { createHttpError, getId, isValidObjectId, sendSuccess } from '../utils/http.js';
+import { fromPaise, toPaise } from '../utils/money.js';
 
-const PAYMENT_METHODS = ['upi', 'cash', 'bank_transfer', 'card', 'other'];
-
-const objectIdSchema = z
-  .string()
-  .refine((v) => mongoose.isValidObjectId(v), 'Invalid ObjectId');
-
+const objectIdSchema = z.string().refine(isValidObjectId, 'Invalid ObjectId');
 const idParamSchema = z.object({ id: objectIdSchema });
 
 const createSettlementSchema = z.object({
@@ -18,7 +15,7 @@ const createSettlementSchema = z.object({
   toUser: objectIdSchema,
   amount: z.coerce.number().positive('Amount must be greater than 0'),
   paymentMethod: z.enum(PAYMENT_METHODS).default('upi'),
-  note: z.string().trim().max(300).nullable().optional(),
+  note: z.string().trim().max(300).optional(),
   settledAt: z.string().datetime().optional(),
 });
 
@@ -28,36 +25,26 @@ const updateSettlementSchema = z
     toUser: objectIdSchema.optional(),
     amount: z.coerce.number().positive('Amount must be greater than 0').optional(),
     paymentMethod: z.enum(PAYMENT_METHODS).optional(),
-    note: z.string().trim().max(300).nullable().optional(),
+    note: z.string().trim().max(300).optional(),
     settledAt: z.string().datetime().optional(),
   })
-  .refine((data) => Object.keys(data).length > 0, {
-    message: 'Provide at least one field to update',
-  });
+  .refine((d) => Object.keys(d).length > 0, { message: 'Provide at least one field to update' });
 
-function createHttpError(statusCode, message) {
-  const err = new Error(message);
-  err.statusCode = statusCode;
-  return err;
-}
-
-async function getGroupMemberIdSet(groupId) {
+async function getGroupMemberSet(groupId) {
   const group = await Group.findById(groupId).select('_id owner').lean();
   if (!group) return null;
-
   const memberships = await Membership.find({ group: groupId }).select('user').lean();
-  const memberIds = new Set(memberships.map((m) => String(m.user)));
-  memberIds.add(String(group.owner));
+  const memberIds = new Set(memberships.map((m) => getId(m.user)));
+  memberIds.add(getId(group.owner));
   return { group, memberIds };
 }
 
 async function getPopulatedSettlement(id) {
   const s = await Settlement.findById(id)
-    .populate('fromUser', 'name email role')
-    .populate('toUser', 'name email role')
+    .populate('fromUser', SAFE_USER_FIELDS)
+    .populate('toUser', SAFE_USER_FIELDS)
     .lean();
-  if (!s) return null;
-  return { ...s, id: String(s._id) };
+  return s ? { ...s, id: getId(s) } : null;
 }
 
 export async function createSettlement(req, res, next) {
@@ -65,46 +52,37 @@ export async function createSettlement(req, res, next) {
     const body = createSettlementSchema.parse(req.body);
     req.validated = { body };
 
-    const groupInfo = await getGroupMemberIdSet(body.group);
-    if (!groupInfo) {
-      return next(createHttpError(404, 'Group not found'));
-    }
+    const groupInfo = await getGroupMemberSet(body.group);
+    if (!groupInfo) return next(createHttpError(404, 'Group not found'));
 
     const { memberIds } = groupInfo;
     if (req.user.role !== 'admin' && !memberIds.has(req.user.id)) {
       return next(createHttpError(403, 'Forbidden: you are not a member of this group'));
     }
-
     if (body.fromUser === body.toUser) {
       return next(createHttpError(400, 'fromUser and toUser must be different'));
     }
-
     if (!memberIds.has(body.fromUser) || !memberIds.has(body.toUser)) {
       return next(createHttpError(400, 'Both fromUser and toUser must be members of the group'));
     }
 
-    const normalizedAmount = Math.round(body.amount * 100) / 100;
-    if (Math.round(normalizedAmount * 100) <= 0) {
+    const amountPaise = toPaise(body.amount);
+    if (amountPaise <= 0) {
       return next(createHttpError(400, 'Amount must be at least 0.01'));
     }
 
-    const settlement = await Settlement.create({
+    const created = await Settlement.create({
       group: body.group,
       fromUser: body.fromUser,
       toUser: body.toUser,
-      amount: normalizedAmount,
+      amount: fromPaise(amountPaise),
       paymentMethod: body.paymentMethod,
-      note: body.note ?? null,
+      note: body.note ?? '',
       settledAt: body.settledAt ? new Date(body.settledAt) : new Date(),
     });
 
-    const data = await getPopulatedSettlement(settlement._id);
-
-    return res.status(201).json({
-      success: true,
-      data,
-      message: 'Settlement recorded successfully',
-    });
+    const data = await getPopulatedSettlement(created._id);
+    return sendSuccess(res, 201, data, 'Settlement recorded successfully');
   } catch (err) {
     return next(err);
   }
@@ -115,22 +93,21 @@ export async function listGroupSettlements(req, res, next) {
     const params = idParamSchema.parse(req.params);
     req.validated = { params };
 
-    const groupExists = await Group.exists({ _id: params.id });
-    if (!groupExists) {
-      return next(createHttpError(404, 'Group not found'));
-    }
+    const exists = await Group.exists({ _id: params.id });
+    if (!exists) return next(createHttpError(404, 'Group not found'));
 
     const settlements = await Settlement.find({ group: params.id })
-      .populate('fromUser', 'name email role')
-      .populate('toUser', 'name email role')
+      .populate('fromUser', SAFE_USER_FIELDS)
+      .populate('toUser', SAFE_USER_FIELDS)
       .sort({ settledAt: -1, _id: -1 })
       .lean();
 
-    return res.status(200).json({
-      success: true,
-      data: settlements.map((s) => ({ ...s, id: String(s._id) })),
-      message: 'Group settlements retrieved successfully',
-    });
+    return sendSuccess(
+      res,
+      200,
+      settlements.map((s) => ({ ...s, id: getId(s) })),
+      'Group settlements retrieved successfully'
+    );
   } catch (err) {
     return next(err);
   }
@@ -142,22 +119,16 @@ export async function getSettlementById(req, res, next) {
     req.validated = { params };
 
     const settlement = await getPopulatedSettlement(params.id);
-    if (!settlement) {
-      return next(createHttpError(404, 'Settlement not found'));
-    }
+    if (!settlement) return next(createHttpError(404, 'Settlement not found'));
 
     if (req.user.role !== 'admin') {
-      const groupInfo = await getGroupMemberIdSet(String(settlement.group));
+      const groupInfo = await getGroupMemberSet(getId(settlement.group));
       if (!groupInfo || !groupInfo.memberIds.has(req.user.id)) {
         return next(createHttpError(403, 'Forbidden: you are not a member of this group'));
       }
     }
 
-    return res.status(200).json({
-      success: true,
-      data: settlement,
-      message: 'Settlement retrieved successfully',
-    });
+    return sendSuccess(res, 200, settlement, 'Settlement retrieved successfully');
   } catch (err) {
     return next(err);
   }
@@ -170,33 +141,25 @@ export async function updateSettlement(req, res, next) {
     req.validated = { params, body };
 
     const existing = await Settlement.findById(params.id).lean();
-    if (!existing) {
-      return next(createHttpError(404, 'Settlement not found'));
-    }
+    if (!existing) return next(createHttpError(404, 'Settlement not found'));
 
-    const groupInfo = await getGroupMemberIdSet(String(existing.group));
+    const groupInfo = await getGroupMemberSet(getId(existing.group));
     const canEdit =
       req.user.role === 'admin' ||
-      String(groupInfo.group.owner) === req.user.id ||
-      String(existing.fromUser) === req.user.id ||
-      String(existing.toUser) === req.user.id;
-
+      getId(groupInfo.group.owner) === req.user.id ||
+      getId(existing.fromUser) === req.user.id ||
+      getId(existing.toUser) === req.user.id;
     if (!canEdit) {
       return next(
-        createHttpError(
-          403,
-          'Forbidden: only admin, group owner, or involved users can update this settlement'
-        )
+        createHttpError(403, 'Forbidden: only admin, group owner, or involved users can update this settlement')
       );
     }
 
-    const nextFrom = body.fromUser ?? String(existing.fromUser);
-    const nextTo = body.toUser ?? String(existing.toUser);
-
+    const nextFrom = body.fromUser ?? getId(existing.fromUser);
+    const nextTo = body.toUser ?? getId(existing.toUser);
     if (nextFrom === nextTo) {
       return next(createHttpError(400, 'fromUser and toUser must be different'));
     }
-
     if (!groupInfo.memberIds.has(nextFrom) || !groupInfo.memberIds.has(nextTo)) {
       return next(createHttpError(400, 'Both fromUser and toUser must be members of the group'));
     }
@@ -210,11 +173,11 @@ export async function updateSettlement(req, res, next) {
     };
 
     if (body.amount !== undefined) {
-      const normalizedAmount = Math.round(body.amount * 100) / 100;
-      if (Math.round(normalizedAmount * 100) <= 0) {
+      const amountPaise = toPaise(body.amount);
+      if (amountPaise <= 0) {
         return next(createHttpError(400, 'Amount must be at least 0.01'));
       }
-      updates.amount = normalizedAmount;
+      updates.amount = fromPaise(amountPaise);
     }
 
     await Settlement.findByIdAndUpdate(params.id, updates, {
@@ -223,12 +186,7 @@ export async function updateSettlement(req, res, next) {
     });
 
     const data = await getPopulatedSettlement(params.id);
-
-    return res.status(200).json({
-      success: true,
-      data,
-      message: 'Settlement updated successfully',
-    });
+    return sendSuccess(res, 200, data, 'Settlement updated successfully');
   } catch (err) {
     return next(err);
   }
@@ -240,15 +198,11 @@ export async function deleteSettlement(req, res, next) {
     req.validated = { params };
 
     const existing = await Settlement.findById(params.id).select('group').lean();
-    if (!existing) {
-      return next(createHttpError(404, 'Settlement not found'));
-    }
+    if (!existing) return next(createHttpError(404, 'Settlement not found'));
 
     const group = await Group.findById(existing.group).select('owner').lean();
-    if (req.user.role !== 'admin' && String(group?.owner) !== req.user.id) {
-      return next(
-        createHttpError(403, 'Forbidden: only admin or group owner can delete settlements')
-      );
+    if (req.user.role !== 'admin' && getId(group?.owner) !== req.user.id) {
+      return next(createHttpError(403, 'Forbidden: only admin or group owner can delete settlements'));
     }
 
     await Settlement.deleteOne({ _id: params.id });

@@ -2,47 +2,26 @@ import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import User from '../models/User.js';
+import { MEMBER_ROLES, SAFE_USER_FIELDS } from '../utils/constants.js';
+import { createHttpError, sendSuccess } from '../utils/http.js';
 
 const BCRYPT_ROUNDS = 10;
 
 const registerSchema = z.object({
-  name: z
-    .string({ required_error: 'Name is required' })
-    .trim()
-    .min(2, 'Name must be at least 2 characters')
-    .max(100, 'Name must be at most 100 characters'),
-  email: z
-    .string({ required_error: 'Email is required' })
-    .trim()
-    .email('Please provide a valid email address')
-    .transform((value) => value.toLowerCase()),
-  password: z
-    .string({ required_error: 'Password is required' })
-    .min(8, 'Password must be at least 8 characters')
-    .max(128, 'Password must be at most 128 characters'),
+  name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100),
+  email: z.string().trim().email('Valid email is required').transform((v) => v.toLowerCase()),
+  password: z.string().min(8, 'Password must be at least 8 characters').max(128),
   role: z
-    .enum(['member', 'group_owner'], {
+    .enum(MEMBER_ROLES, {
       errorMap: () => ({ message: "Role must be 'member' or 'group_owner'" }),
     })
     .default('member'),
 });
 
 const loginSchema = z.object({
-  email: z
-    .string({ required_error: 'Email is required' })
-    .trim()
-    .email('Please provide a valid email address')
-    .transform((value) => value.toLowerCase()),
-  password: z
-    .string({ required_error: 'Password is required' })
-    .min(1, 'Password is required'),
+  email: z.string().trim().email('Valid email is required').transform((v) => v.toLowerCase()),
+  password: z.string().min(1, 'Password is required'),
 });
-
-function createHttpError(statusCode, message) {
-  const err = new Error(message);
-  err.statusCode = statusCode;
-  return err;
-}
 
 function toSafeUser(user) {
   return {
@@ -57,21 +36,23 @@ function toSafeUser(user) {
 
 export async function register(req, res, next) {
   try {
-    const parsed = registerSchema.parse(req.body);
-    req.validated = { body: parsed };
+    const body = registerSchema.parse(req.body);
+    req.validated = { body };
 
-    const { name, email, password, role } = parsed;
-
-    const existing = await User.exists({ email });
-    if (existing) {
+    const exists = await User.exists({ email: body.email });
+    if (exists) {
       return next(createHttpError(409, 'An account with this email already exists'));
     }
 
-    const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
-
+    const passwordHash = await bcrypt.hash(body.password, BCRYPT_ROUNDS);
     let user;
     try {
-      user = await User.create({ name, email, passwordHash, role });
+      user = await User.create({
+        name: body.name,
+        email: body.email,
+        passwordHash,
+        role: body.role,
+      });
     } catch (dbErr) {
       if (dbErr?.code === 11000) {
         dbErr.publicMessage = 'An account with this email already exists';
@@ -79,11 +60,7 @@ export async function register(req, res, next) {
       throw dbErr;
     }
 
-    return res.status(201).json({
-      success: true,
-      data: toSafeUser(user),
-      message: 'User registered successfully',
-    });
+    return sendSuccess(res, 201, toSafeUser(user), 'User registered successfully');
   } catch (err) {
     return next(err);
   }
@@ -91,18 +68,11 @@ export async function register(req, res, next) {
 
 export async function login(req, res, next) {
   try {
-    const parsed = loginSchema.parse(req.body);
-    req.validated = { body: parsed };
+    const body = loginSchema.parse(req.body);
+    req.validated = { body };
 
-    const { email, password } = parsed;
-
-    const user = await User.findOne({ email }).select('+passwordHash');
-    if (!user) {
-      return next(createHttpError(401, 'Invalid email or password'));
-    }
-
-    const passwordMatches = await bcrypt.compare(password, user.passwordHash);
-    if (!passwordMatches) {
+    const user = await User.findOne({ email: body.email }).select('+passwordHash');
+    if (!user || !(await bcrypt.compare(body.password, user.passwordHash))) {
       return next(createHttpError(401, 'Invalid email or password'));
     }
 
@@ -114,14 +84,10 @@ export async function login(req, res, next) {
     const token = jwt.sign(
       { sub: String(user._id), email: user.email, role: user.role },
       secret,
-      { expiresIn: process.env.JWT_EXPIRES_IN || '1h' }
+      { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
     );
 
-    return res.status(200).json({
-      success: true,
-      data: { token, user: toSafeUser(user) },
-      message: 'Login successful',
-    });
+    return sendSuccess(res, 200, { token, user: toSafeUser(user) }, 'Login successful');
   } catch (err) {
     return next(err);
   }
@@ -129,33 +95,25 @@ export async function login(req, res, next) {
 
 export async function getMe(req, res, next) {
   try {
-    const user = await User.findById(req.user.id).select('name email role createdAt updatedAt');
+    const user = await User.findById(req.user.id)
+      .select(`${SAFE_USER_FIELDS} createdAt updatedAt`)
+      .lean();
     if (!user) {
       return next(createHttpError(404, 'User not found'));
     }
-
-    return res.status(200).json({
-      success: true,
-      data: toSafeUser(user),
-      message: 'Profile retrieved successfully',
-    });
+    return sendSuccess(res, 200, toSafeUser(user), 'Profile retrieved successfully');
   } catch (err) {
     return next(err);
   }
 }
 
-export async function listUsers(req, res, next) {
+export async function listUsers(_req, res, next) {
   try {
     const users = await User.find()
-      .select('name email role createdAt updatedAt')
+      .select(`${SAFE_USER_FIELDS} createdAt updatedAt`)
       .sort({ createdAt: 1 })
       .lean();
-
-    return res.status(200).json({
-      success: true,
-      data: users.map(toSafeUser),
-      message: 'Users retrieved successfully',
-    });
+    return sendSuccess(res, 200, users.map(toSafeUser), 'Users retrieved successfully');
   } catch (err) {
     return next(err);
   }

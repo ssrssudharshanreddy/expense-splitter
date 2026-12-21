@@ -1,11 +1,11 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
-import { useAuth } from './AuthContext';
-import GroupDetailPage from './GroupDetailPage';
-import GroupsPage from './GroupsPage';
-import LoginPage from './LoginPage';
-import Navbar from './Navbar';
-import ProtectedRoute from './ProtectedRoute';
-import RegisterPage from './RegisterPage';
+import Navbar from './components/Navbar';
+import ProtectedRoute from './components/ProtectedRoute';
+import { useAuth } from './context/AuthContext';
+import GroupDetailPage from './pages/GroupDetailPage';
+import GroupsPage from './pages/GroupsPage';
+import LoginPage from './pages/LoginPage';
+import RegisterPage from './pages/RegisterPage';
 
 export default function App() {
   const { user } = useAuth();
@@ -15,10 +15,7 @@ export default function App() {
       <Navbar />
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
         <Routes>
-          <Route
-            path="/"
-            element={<Navigate to={user ? '/groups' : '/login'} replace />}
-          />
+          <Route path="/" element={<Navigate to={user ? '/groups' : '/login'} replace />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route
@@ -37,10 +34,7 @@ export default function App() {
               </ProtectedRoute>
             }
           />
-          <Route
-            path="*"
-            element={<Navigate to={user ? '/groups' : '/login'} replace />}
-          />
+          <Route path="*" element={<Navigate to={user ? '/groups' : '/login'} replace />} />
         </Routes>
       </main>
     </div>

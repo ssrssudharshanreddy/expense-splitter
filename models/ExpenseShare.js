@@ -7,7 +7,7 @@ const expenseShareSchema = new mongoose.Schema(
     shareAmount: { type: Number, required: true, min: 0 },
     isSettled: { type: Boolean, default: false },
   },
-  { timestamps: false }
+  { timestamps: true }
 );
 
 expenseShareSchema.index({ expense: 1, user: 1 }, { unique: true });

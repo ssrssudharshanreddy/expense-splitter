@@ -4,10 +4,8 @@ export function requestLogger(req, res, next) {
   res.on('finish', () => {
     const durationMs = Number((performance.now() - start).toFixed(1));
     const userId = req.user?.id ?? 'anonymous';
-    const timestamp = new Date().toISOString();
-
     console.log(
-      `[${timestamp}] ${req.method} ${req.originalUrl} ${res.statusCode} ${durationMs}ms user=${userId}`
+      `[${new Date().toISOString()}] ${req.method} ${req.originalUrl} ${res.statusCode} ${durationMs}ms user=${userId}`
     );
   });
 

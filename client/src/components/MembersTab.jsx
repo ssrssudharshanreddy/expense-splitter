@@ -1,7 +1,9 @@
-import { AlertCircle, Loader2, Shield, Trash2, UserPlus } from 'lucide-react';
+import { Loader2, Shield, Trash2, UserPlus } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import api, { extractApiError, getId } from './api';
-import { useAuth } from './AuthContext';
+import { useAuth } from '../context/AuthContext';
+import api, { extractApiError } from '../lib/api';
+import { getId } from '../lib/format';
+import Alert from './Alert';
 
 export default function MembersTab({
   groupId,
@@ -55,13 +57,10 @@ export default function MembersTab({
 
   const handleRemove = async (member) => {
     const uid = getId(member.user);
-    if (!window.confirm(`Remove ${member.user?.name || 'this member'} from the group?`)) {
-      return;
-    }
+    if (!window.confirm(`Remove ${member.user?.name || 'this member'} from the group?`)) return;
     setError(null);
     setSuccessMsg('');
     try {
-      // 204 No Content — do not read res.data.data
       await api.delete(`/groups/${groupId}/members/${uid}`);
       setSuccessMsg('Member removed.');
       await onMembersChange();
@@ -82,7 +81,7 @@ export default function MembersTab({
             <p className="text-xs text-slate-500">
               {isAdmin
                 ? 'Select a registered user to add to this group.'
-                : 'Paste the user’s 24-character ObjectId (they can copy it using "Copy ID" in the top bar).'}
+                : 'Paste the user’s 24-character ObjectId (use "Copy ID" in the top bar).'}
             </p>
           </div>
 
@@ -109,7 +108,7 @@ export default function MembersTab({
                   value={selectedUserId}
                   onChange={(e) => setSelectedUserId(e.target.value)}
                   placeholder="64f1c2... (User ObjectId)"
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-mono outline-none focus:border-indigo-500"
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 font-mono text-sm outline-none focus:border-indigo-500"
                 />
               )}
             </div>
@@ -141,18 +140,8 @@ export default function MembersTab({
         </form>
       )}
 
-      {error && (
-        <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>{error.message}</span>
-        </div>
-      )}
-
-      {successMsg && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">
-          {successMsg}
-        </div>
-      )}
+      {error && <Alert variant="error" message={error.message} details={error.details} />}
+      {successMsg && <Alert variant="success" message={successMsg} />}
 
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="overflow-x-auto">
@@ -177,7 +166,7 @@ export default function MembersTab({
                       <div className="flex items-center gap-2">
                         <span>{m.user?.name || 'Member'}</span>
                         {isGroupOwner && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 border border-indigo-200">
+                          <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700">
                             <Shield className="h-3 w-3" />
                             Owner
                           </span>
@@ -197,7 +186,6 @@ export default function MembersTab({
                           <button
                             type="button"
                             onClick={() => handleRemove(m)}
-                            title="Remove member"
                             className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50"
                           >
                             <Trash2 className="h-3.5 w-3.5" />

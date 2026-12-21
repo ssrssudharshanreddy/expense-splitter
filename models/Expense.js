@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { CATEGORIES, SOURCES, SPLIT_TYPES } from '../utils/constants.js';
 
 const expenseSchema = new mongoose.Schema(
   {
@@ -6,13 +7,13 @@ const expenseSchema = new mongoose.Schema(
     payer: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     title: { type: String, required: true, trim: true, maxlength: 120 },
-    description: { type: String, trim: true, maxlength: 500, default: '' },
+    description: { type: String, required: true, trim: true, maxlength: 500 },
     amount: { type: Number, required: true, min: 0.01 },
-    category: { type: String, required: true, enum: ['Food', 'Transport', 'Utilities', 'Rent', 'Entertainment', 'Shopping', 'Other'] },
-    splitType: { type: String, enum: ['equal', 'custom'], default: 'equal' },
-    source: { type: String, enum: ['manual', 'csv_import'], default: 'manual' },
-    originalNarration: { type: String, trim: true, default: null },
-    expenseDate: { type: Date, required: true },
+    category: { type: String, enum: CATEGORIES, default: 'Other' },
+    splitType: { type: String, enum: SPLIT_TYPES, default: 'equal' },
+    source: { type: String, enum: SOURCES, default: 'manual' },
+    originalNarration: { type: String, trim: true, default: '' },
+    expenseDate: { type: Date, required: true, default: Date.now },
   },
   { timestamps: true }
 );

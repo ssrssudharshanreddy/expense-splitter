@@ -1,15 +1,14 @@
-import mongoose from 'mongoose';
 import { z } from 'zod';
 import Expense from '../models/Expense.js';
 import ExpenseShare from '../models/ExpenseShare.js';
 import Group from '../models/Group.js';
 import Membership from '../models/Membership.js';
 import Settlement from '../models/Settlement.js';
+import { SAFE_USER_FIELDS } from '../utils/constants.js';
+import { createHttpError, getId, isValidObjectId, sendSuccess } from '../utils/http.js';
+import { fromPaise, toPaise, validateCustomShares } from '../utils/money.js';
 
-const objectIdSchema = z
-  .string()
-  .refine((v) => mongoose.isValidObjectId(v), 'Invalid ObjectId');
-
+const objectIdSchema = z.string().refine(isValidObjectId, 'Invalid ObjectId');
 const idParamSchema = z.object({ id: objectIdSchema });
 
 const replaceSharesSchema = z.object({
@@ -26,70 +25,48 @@ const replaceSharesSchema = z.object({
 const patchShareSchema = z.object({
   isSettled: z
     .union([z.boolean(), z.literal(0), z.literal(1)])
-    .transform((value) => value === true || value === 1),
+    .transform((v) => v === true || v === 1),
 });
 
-function createHttpError(statusCode, message) {
-  const err = new Error(message);
-  err.statusCode = statusCode;
-  return err;
-}
-
-async function getGroupMemberIdSet(groupId) {
+async function getGroupMemberSet(groupId) {
   const group = await Group.findById(groupId).select('_id owner name').lean();
   if (!group) return null;
-
   const memberships = await Membership.find({ group: groupId }).select('user').lean();
-  const memberIds = new Set(memberships.map((m) => String(m.user)));
-  memberIds.add(String(group.owner));
+  const memberIds = new Set(memberships.map((m) => getId(m.user)));
+  memberIds.add(getId(group.owner));
   return { group, memberIds };
 }
 
 function buildSuggestedSettlements(balances) {
   const debtors = balances
-    .filter((b) => Math.round(b.net_balance * 100) < 0)
-    .map((b) => ({
-      user: b.user_id,
-      name: b.name,
-      remainingPaise: Math.abs(Math.round(b.net_balance * 100)),
-    }))
-    .sort((a, b) => b.remainingPaise - a.remainingPaise);
+    .filter((b) => toPaise(b.net_balance) < 0)
+    .map((b) => ({ user: b.user_id, name: b.name, remaining: Math.abs(toPaise(b.net_balance)) }))
+    .sort((a, b) => b.remaining - a.remaining);
 
   const creditors = balances
-    .filter((b) => Math.round(b.net_balance * 100) > 0)
-    .map((b) => ({
-      user: b.user_id,
-      name: b.name,
-      remainingPaise: Math.round(b.net_balance * 100),
-    }))
-    .sort((a, b) => b.remainingPaise - a.remainingPaise);
+    .filter((b) => toPaise(b.net_balance) > 0)
+    .map((b) => ({ user: b.user_id, name: b.name, remaining: toPaise(b.net_balance) }))
+    .sort((a, b) => b.remaining - a.remaining);
 
   const suggestions = [];
   let i = 0;
   let j = 0;
-
   while (i < debtors.length && j < creditors.length) {
-    const debtor = debtors[i];
-    const creditor = creditors[j];
-    const transferPaise = Math.min(debtor.remainingPaise, creditor.remainingPaise);
-
-    if (transferPaise > 0) {
+    const transfer = Math.min(debtors[i].remaining, creditors[j].remaining);
+    if (transfer > 0) {
       suggestions.push({
-        from_user_id: debtor.user,
-        from_user_name: debtor.name,
-        to_user_id: creditor.user,
-        to_user_name: creditor.name,
-        amount: transferPaise / 100,
+        from_user_id: debtors[i].user,
+        from_user_name: debtors[i].name,
+        to_user_id: creditors[j].user,
+        to_user_name: creditors[j].name,
+        amount: fromPaise(transfer),
       });
     }
-
-    debtor.remainingPaise -= transferPaise;
-    creditor.remainingPaise -= transferPaise;
-
-    if (debtor.remainingPaise === 0) i += 1;
-    if (creditor.remainingPaise === 0) j += 1;
+    debtors[i].remaining -= transfer;
+    creditors[j].remaining -= transfer;
+    if (debtors[i].remaining === 0) i += 1;
+    if (creditors[j].remaining === 0) j += 1;
   }
-
   return suggestions;
 }
 
@@ -99,27 +76,26 @@ export async function getExpenseShares(req, res, next) {
     req.validated = { params };
 
     const expense = await Expense.findById(params.id).select('_id group').lean();
-    if (!expense) {
-      return next(createHttpError(404, 'Expense not found'));
-    }
+    if (!expense) return next(createHttpError(404, 'Expense not found'));
 
     if (req.user.role !== 'admin') {
-      const groupInfo = await getGroupMemberIdSet(String(expense.group));
+      const groupInfo = await getGroupMemberSet(getId(expense.group));
       if (!groupInfo || !groupInfo.memberIds.has(req.user.id)) {
         return next(createHttpError(403, 'Forbidden: you are not a member of this group'));
       }
     }
 
     const shares = await ExpenseShare.find({ expense: params.id })
-      .populate('user', 'name email role')
+      .populate('user', SAFE_USER_FIELDS)
       .sort({ _id: 1 })
       .lean();
 
-    return res.status(200).json({
-      success: true,
-      data: shares.map((s) => ({ ...s, id: String(s._id) })),
-      message: 'Expense shares retrieved successfully',
-    });
+    return sendSuccess(
+      res,
+      200,
+      shares.map((s) => ({ ...s, id: getId(s) })),
+      'Expense shares retrieved successfully'
+    );
   } catch (err) {
     return next(err);
   }
@@ -134,71 +110,51 @@ export async function replaceExpenseShares(req, res, next) {
     const expense = await Expense.findById(params.id)
       .select('_id group createdBy amount')
       .lean();
-    if (!expense) {
-      return next(createHttpError(404, 'Expense not found'));
-    }
+    if (!expense) return next(createHttpError(404, 'Expense not found'));
 
-    const groupInfo = await getGroupMemberIdSet(String(expense.group));
-    const isAdmin = req.user.role === 'admin';
-    const isOwner = String(groupInfo.group.owner) === req.user.id;
-    const isCreator = String(expense.createdBy) === req.user.id;
-
-    if (!isAdmin && !isOwner && !isCreator) {
+    const groupInfo = await getGroupMemberSet(getId(expense.group));
+    const canEdit =
+      req.user.role === 'admin' ||
+      getId(groupInfo.group.owner) === req.user.id ||
+      getId(expense.createdBy) === req.user.id;
+    if (!canEdit) {
       return next(
         createHttpError(403, 'Forbidden: only admin, group owner, or creator can update shares')
       );
     }
 
-    const seen = new Set();
-    let sumPaise = 0;
-    const normalizedShares = [];
-
-    for (const share of body.shares) {
-      if (seen.has(share.user)) {
-        return next(createHttpError(400, `Duplicate user ${share.user} in shares`));
-      }
-      if (!groupInfo.memberIds.has(share.user)) {
-        return next(createHttpError(400, `User ${share.user} is not a member of this group`));
-      }
-      seen.add(share.user);
-      const paise = Math.round(share.shareAmount * 100);
-      sumPaise += paise;
-      normalizedShares.push({
-        expense: params.id,
-        user: share.user,
-        shareAmount: paise / 100,
-        isSettled: false,
-      });
-    }
-
-    const expensePaise = Math.round(expense.amount * 100);
-    if (Math.abs(sumPaise - expensePaise) !== 0) {
-      return next(
-        createHttpError(
-          400,
-          `Sum of shareAmount (${(sumPaise / 100).toFixed(2)}) must equal expense amount (${(expensePaise / 100).toFixed(2)})`
-        )
-      );
-    }
+    const normalized = validateCustomShares(
+      toPaise(expense.amount),
+      body.shares,
+      groupInfo.memberIds
+    );
 
     await ExpenseShare.deleteMany({ expense: params.id });
-    await ExpenseShare.insertMany(normalizedShares);
+    await ExpenseShare.insertMany(
+      normalized.map((s) => ({
+        expense: params.id,
+        user: s.user,
+        shareAmount: s.shareAmount,
+        isSettled: false,
+      }))
+    );
     await Expense.findByIdAndUpdate(
       params.id,
       { splitType: 'custom' },
-      { runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     );
 
     const shares = await ExpenseShare.find({ expense: params.id })
-      .populate('user', 'name email role')
+      .populate('user', SAFE_USER_FIELDS)
       .sort({ _id: 1 })
       .lean();
 
-    return res.status(200).json({
-      success: true,
-      data: shares.map((s) => ({ ...s, id: String(s._id) })),
-      message: 'Expense shares updated successfully',
-    });
+    return sendSuccess(
+      res,
+      200,
+      shares.map((s) => ({ ...s, id: getId(s) })),
+      'Expense shares updated successfully'
+    );
   } catch (err) {
     return next(err);
   }
@@ -210,27 +166,19 @@ export async function getShareById(req, res, next) {
     req.validated = { params };
 
     const share = await ExpenseShare.findById(params.id)
-      .populate('user', 'name email role')
+      .populate('user', SAFE_USER_FIELDS)
       .populate('expense', 'group payer amount title')
       .lean();
-
-    if (!share) {
-      return next(createHttpError(404, 'Expense share not found'));
-    }
+    if (!share) return next(createHttpError(404, 'Expense share not found'));
 
     if (req.user.role !== 'admin') {
-      const groupId = String(share.expense.group);
-      const groupInfo = await getGroupMemberIdSet(groupId);
+      const groupInfo = await getGroupMemberSet(getId(share.expense.group));
       if (!groupInfo || !groupInfo.memberIds.has(req.user.id)) {
         return next(createHttpError(403, 'Forbidden: you are not a member of this group'));
       }
     }
 
-    return res.status(200).json({
-      success: true,
-      data: { ...share, id: String(share._id) },
-      message: 'Expense share retrieved successfully',
-    });
+    return sendSuccess(res, 200, { ...share, id: getId(share) }, 'Expense share retrieved successfully');
   } catch (err) {
     return next(err);
   }
@@ -245,18 +193,14 @@ export async function updateShareSettled(req, res, next) {
     const share = await ExpenseShare.findById(params.id)
       .populate('expense', 'group payer')
       .lean();
-
-    if (!share) {
-      return next(createHttpError(404, 'Expense share not found'));
-    }
+    if (!share) return next(createHttpError(404, 'Expense share not found'));
 
     const group = await Group.findById(share.expense.group).select('owner').lean();
     const canToggle =
       req.user.role === 'admin' ||
-      String(group?.owner) === req.user.id ||
-      String(share.expense.payer) === req.user.id ||
-      String(share.user) === req.user.id;
-
+      getId(group?.owner) === req.user.id ||
+      getId(share.expense.payer) === req.user.id ||
+      getId(share.user) === req.user.id;
     if (!canToggle) {
       return next(
         createHttpError(
@@ -271,15 +215,16 @@ export async function updateShareSettled(req, res, next) {
       { isSettled: body.isSettled },
       { returnDocument: 'after', runValidators: true }
     )
-      .populate('user', 'name email role')
+      .populate('user', SAFE_USER_FIELDS)
       .populate('expense', 'group payer amount title')
       .lean();
 
-    return res.status(200).json({
-      success: true,
-      data: { ...updated, id: String(updated._id) },
-      message: 'Share settlement status updated successfully',
-    });
+    return sendSuccess(
+      res,
+      200,
+      { ...updated, id: getId(updated) },
+      'Share settlement status updated successfully'
+    );
   } catch (err) {
     return next(err);
   }
@@ -291,79 +236,65 @@ export async function getGroupBalances(req, res, next) {
     req.validated = { params };
 
     const group = await Group.findById(params.id).select('_id name owner').lean();
-    if (!group) {
-      return next(createHttpError(404, 'Group not found'));
-    }
+    if (!group) return next(createHttpError(404, 'Group not found'));
 
     const [memberships, expenses, settlements] = await Promise.all([
-      Membership.find({ group: params.id }).populate('user', 'name email role').lean(),
+      Membership.find({ group: params.id }).populate('user', SAFE_USER_FIELDS).lean(),
       Expense.find({ group: params.id }).select('_id payer amount').lean(),
       Settlement.find({ group: params.id }).select('fromUser toUser amount').lean(),
     ]);
 
-    const expenseIds = expenses.map((e) => e._id);
-    const shares = await ExpenseShare.find({ expense: { $in: expenseIds } })
+    const shares = await ExpenseShare.find({ expense: { $in: expenses.map((e) => e._id) } })
       .select('user shareAmount')
       .lean();
 
-    // Compute all totals in integer paise to prevent floating-point drift
     const paidPaise = new Map();
     const owedPaise = new Map();
     const sentPaise = new Map();
     const recvPaise = new Map();
+    const add = (map, key, val) => map.set(key, (map.get(key) ?? 0) + val);
 
-    const add = (map, key, val) => {
-      map.set(key, (map.get(key) ?? 0) + val);
-    };
-
-    for (const exp of expenses) {
-      add(paidPaise, String(exp.payer), Math.round(exp.amount * 100));
-    }
-    for (const share of shares) {
-      add(owedPaise, String(share.user), Math.round(share.shareAmount * 100));
-    }
+    for (const exp of expenses) add(paidPaise, getId(exp.payer), toPaise(exp.amount));
+    for (const sh of shares) add(owedPaise, getId(sh.user), toPaise(sh.shareAmount));
     for (const s of settlements) {
-      const p = Math.round(s.amount * 100);
-      add(sentPaise, String(s.fromUser), p);
-      add(recvPaise, String(s.toUser), p);
+      const p = toPaise(s.amount);
+      add(sentPaise, getId(s.fromUser), p);
+      add(recvPaise, getId(s.toUser), p);
     }
 
     const balances = memberships
       .filter((m) => m.user)
       .map((m) => {
-        const uid = String(m.user._id);
+        const uid = getId(m.user);
         const totalPaid = paidPaise.get(uid) ?? 0;
         const totalOwed = owedPaise.get(uid) ?? 0;
         const sent = sentPaise.get(uid) ?? 0;
         const recv = recvPaise.get(uid) ?? 0;
-        const net = totalPaid - totalOwed + sent - recv;
-
         return {
           user_id: uid,
           name: m.user.name,
           email: m.user.email,
           member_role: m.memberRole,
-          total_paid: totalPaid / 100,
-          total_owed: totalOwed / 100,
-          settlements_sent: sent / 100,
-          settlements_received: recv / 100,
-          net_balance: net / 100,
+          total_paid: fromPaise(totalPaid),
+          total_owed: fromPaise(totalOwed),
+          settlements_sent: fromPaise(sent),
+          settlements_received: fromPaise(recv),
+          net_balance: fromPaise(totalPaid - totalOwed + sent - recv),
         };
       })
       .sort((a, b) => a.name.localeCompare(b.name));
 
-    const suggestedSettlements = buildSuggestedSettlements(balances);
-
-    return res.status(200).json({
-      success: true,
-      data: {
-        group_id: String(group._id),
+    return sendSuccess(
+      res,
+      200,
+      {
+        group_id: getId(group),
         group_name: group.name,
         balances,
-        suggested_settlements: suggestedSettlements,
+        suggested_settlements: buildSuggestedSettlements(balances),
       },
-      message: 'Group balances calculated successfully',
-    });
+      'Group balances calculated successfully'
+    );
   } catch (err) {
     return next(err);
   }

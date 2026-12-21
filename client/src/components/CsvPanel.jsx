@@ -1,12 +1,7 @@
-import {
-  AlertCircle,
-  CheckCircle2,
-  Download,
-  Loader2,
-  Upload,
-} from 'lucide-react';
+import { CheckCircle2, Download, Loader2, Upload } from 'lucide-react';
 import { useState } from 'react';
-import api, { extractApiError, extractBlobError } from './api';
+import api, { extractApiError, extractBlobError } from '../lib/api';
+import Alert from './Alert';
 
 export default function CsvPanel({ groupId, onImported }) {
   const [selectedFile, setSelectedFile] = useState(null);
@@ -26,7 +21,6 @@ export default function CsvPanel({ groupId, onImported }) {
     try {
       const formData = new FormData();
       formData.append('file', selectedFile);
-
       const res = await api.post(`/groups/${groupId}/expenses/import`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
@@ -45,9 +39,7 @@ export default function CsvPanel({ groupId, onImported }) {
     setDownloading(true);
     setError(null);
     try {
-      const res = await api.get(`/groups/${groupId}/export`, {
-        responseType: 'blob',
-      });
+      const res = await api.get(`/groups/${groupId}/export`, { responseType: 'blob' });
       const blob = new Blob([res.data], { type: 'text/csv;charset=utf-8' });
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -58,9 +50,7 @@ export default function CsvPanel({ groupId, onImported }) {
       document.body.removeChild(link);
       window.URL.revokeObjectURL(url);
     } catch (err) {
-      // Decode Blob JSON error body cleanly when export fails
-      const parsed = await extractBlobError(err, 'Failed to download ledger CSV');
-      setError(parsed);
+      setError(await extractBlobError(err, 'Failed to download ledger CSV'));
     } finally {
       setDownloading(false);
     }
@@ -68,15 +58,12 @@ export default function CsvPanel({ groupId, onImported }) {
 
   return (
     <div className="grid gap-5 lg:grid-cols-2">
-      {/* Import Card */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
+      <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div>
           <h2 className="text-lg font-bold text-slate-900">Import Bank Statement CSV</h2>
           <p className="mt-1 text-sm text-slate-500">
             Upload a <code className="rounded bg-slate-100 px-1">.csv</code> with columns{' '}
-            <code className="rounded bg-slate-100 px-1">
-              txn_date,narration,debit,credit
-            </code>{' '}
+            <code className="rounded bg-slate-100 px-1">txn_date,narration,debit,credit</code>{' '}
             (no category column). Categories are auto-detected on the server stream.
           </p>
         </div>
@@ -104,12 +91,7 @@ export default function CsvPanel({ groupId, onImported }) {
           </button>
         </form>
 
-        {error && (
-          <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{error.message}</span>
-          </div>
-        )}
+        {error && <Alert variant="error" message={error.message} details={error.details} />}
 
         {result && (
           <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
@@ -119,22 +101,16 @@ export default function CsvPanel({ groupId, onImported }) {
             </div>
 
             <div className="grid grid-cols-3 gap-2 text-center">
-              <div className="rounded-lg bg-white p-2.5 border border-emerald-100">
-                <div className="text-lg font-bold text-emerald-700">
-                  {result.importedCount}
-                </div>
+              <div className="rounded-lg border border-emerald-100 bg-white p-2.5">
+                <div className="text-lg font-bold text-emerald-700">{result.importedCount}</div>
                 <div className="text-[11px] font-medium text-slate-500">Imported</div>
               </div>
-              <div className="rounded-lg bg-white p-2.5 border border-slate-200">
-                <div className="text-lg font-bold text-amber-600">
-                  {result.skippedCreditCount}
-                </div>
+              <div className="rounded-lg border border-slate-200 bg-white p-2.5">
+                <div className="text-lg font-bold text-amber-600">{result.skippedCreditCount}</div>
                 <div className="text-[11px] font-medium text-slate-500">Credits Skipped</div>
               </div>
-              <div className="rounded-lg bg-white p-2.5 border border-slate-200">
-                <div className="text-lg font-bold text-red-600">
-                  {result.rejectedCount}
-                </div>
+              <div className="rounded-lg border border-slate-200 bg-white p-2.5">
+                <div className="text-lg font-bold text-red-600">{result.rejectedCount}</div>
                 <div className="text-[11px] font-medium text-slate-500">Rejected</div>
               </div>
             </div>
@@ -163,8 +139,7 @@ export default function CsvPanel({ groupId, onImported }) {
         )}
       </div>
 
-      {/* Export Card */}
-      <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
+      <div className="flex flex-col justify-between space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div>
           <h2 className="text-lg font-bold text-slate-900">Export Group Ledger CSV</h2>
           <p className="mt-1 text-sm text-slate-500">

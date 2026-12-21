@@ -1,18 +1,14 @@
-import { AlertCircle, Loader2, UserPlus } from 'lucide-react';
+import { Loader2, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { extractApiError } from './api';
-import { useAuth } from './AuthContext';
+import Alert from '../components/Alert';
+import { useAuth } from '../context/AuthContext';
+import { extractApiError } from '../lib/api';
 
 export default function RegisterPage() {
   const { user, register } = useAuth();
   const navigate = useNavigate();
-  const [form, setForm] = useState({
-    name: '',
-    email: '',
-    password: '',
-    role: 'member',
-  });
+  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'member' });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
 
@@ -31,10 +27,7 @@ export default function RegisterPage() {
         password: form.password,
         role: form.role,
       });
-      navigate('/login', {
-        replace: true,
-        state: { registeredEmail: created.email },
-      });
+      navigate('/login', { replace: true, state: { registeredEmail: created.email } });
     } catch (err) {
       setError(extractApiError(err, 'Registration failed'));
     } finally {
@@ -44,32 +37,15 @@ export default function RegisterPage() {
 
   return (
     <div className="mx-auto mt-8 max-w-md">
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-        <div className="mb-6">
+      <div className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+        <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">Create account</h1>
           <p className="mt-1 text-sm text-slate-500">
             Register as a group member or group owner.
           </p>
         </div>
 
-        {error && (
-          <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
-            <div className="flex items-start gap-2 font-medium">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{error.message}</span>
-            </div>
-            {error.details.length > 0 && (
-              <ul className="mt-1.5 list-disc space-y-0.5 pl-6 text-xs text-red-600">
-                {error.details.map((d, i) => (
-                  <li key={i}>
-                    {d.field ? `${d.field}: ` : ''}
-                    {d.message}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
+        {error && <Alert variant="error" message={error.message} details={error.details} />}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
@@ -133,18 +109,14 @@ export default function RegisterPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-60 transition-colors"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-60"
           >
-            {submitting ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <UserPlus className="h-4 w-4" />
-            )}
+            {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
             Create account
           </button>
         </form>
 
-        <p className="mt-5 text-center text-sm text-slate-600">
+        <p className="text-center text-sm text-slate-600">
           Already registered?{' '}
           <Link to="/login" className="font-semibold text-indigo-600 hover:text-indigo-700">
             Sign in

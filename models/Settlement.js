@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { PAYMENT_METHODS } from '../utils/constants.js';
 
 const settlementSchema = new mongoose.Schema(
   {
@@ -6,11 +7,11 @@ const settlementSchema = new mongoose.Schema(
     fromUser: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     toUser: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     amount: { type: Number, required: true, min: 0.01 },
-    paymentMethod: { type: String, enum: ['upi', 'cash', 'bank_transfer', 'card', 'other'], default: 'upi' },
-    note: { type: String, trim: true, maxlength: 300, default: null },
+    paymentMethod: { type: String, enum: PAYMENT_METHODS, default: 'upi' },
+    note: { type: String, trim: true, maxlength: 300, default: '' },
     settledAt: { type: Date, default: Date.now },
   },
-  { timestamps: false }
+  { timestamps: true }
 );
 
 settlementSchema.index({ group: 1, settledAt: -1 });

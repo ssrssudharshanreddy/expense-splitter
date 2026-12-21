@@ -1,14 +1,8 @@
 import { Check, Copy, LogOut, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { getId } from './api';
-import { useAuth } from './AuthContext';
-
-const ROLE_STYLES = {
-  admin: 'bg-purple-100 text-purple-800 border-purple-200',
-  group_owner: 'bg-indigo-100 text-indigo-800 border-indigo-200',
-  member: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-};
+import { useAuth } from '../context/AuthContext';
+import { getId, ROLE_BADGE_STYLES } from '../lib/format';
 
 export default function Navbar() {
   const { user, logout } = useAuth();
@@ -23,7 +17,6 @@ export default function Navbar() {
   const handleCopyId = async () => {
     const id = getId(user);
     if (!id) return;
-
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(id);
@@ -59,7 +52,7 @@ export default function Navbar() {
               Group Expense Splitter
             </div>
             <div className="hidden text-[11px] font-medium text-slate-500 sm:block">
-              LG-3 · v2-mongodb
+              Section 223 · Group LG-3
             </div>
           </div>
         </Link>
@@ -73,7 +66,7 @@ export default function Navbar() {
 
             <span
               className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
-                ROLE_STYLES[user.role] || 'bg-slate-100 text-slate-700 border-slate-200'
+                ROLE_BADGE_STYLES[user.role] || 'bg-slate-100 text-slate-700 border-slate-200'
               }`}
             >
               {user.role}
@@ -82,7 +75,7 @@ export default function Navbar() {
             <button
               type="button"
               onClick={handleCopyId}
-              title={`Copy your User ID: ${getId(user)}`}
+              title={`Copy User ID: ${getId(user)}`}
               className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors"
             >
               {copied ? (

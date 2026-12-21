@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import api, { setUnauthorizedHandler, TOKEN_STORAGE_KEY } from './api';
+import api, { setUnauthorizedHandler, TOKEN_STORAGE_KEY } from '../lib/api';
 
 const AuthContext = createContext(null);
 
@@ -21,14 +21,12 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     let active = true;
-
     async function hydrate() {
       const storedToken = localStorage.getItem(TOKEN_STORAGE_KEY);
       if (!storedToken) {
         if (active) setLoading(false);
         return;
       }
-
       try {
         const res = await api.get('/auth/me');
         if (active) {
@@ -41,7 +39,6 @@ export function AuthProvider({ children }) {
         if (active) setLoading(false);
       }
     }
-
     hydrate();
     return () => {
       active = false;
@@ -62,9 +59,7 @@ export function AuthProvider({ children }) {
     return res.data.data;
   }, []);
 
-  const logout = useCallback(() => {
-    clearAuth();
-  }, [clearAuth]);
+  const logout = useCallback(() => clearAuth(), [clearAuth]);
 
   return (
     <AuthContext.Provider value={{ user, token, loading, login, register, logout }}>

@@ -1,28 +1,26 @@
 {
   "name": "group-expense-splitter",
-  "version": "1.0.0",
-  "description": "Group Expense Splitter REST API (Section 223 / S-016, Group LG-3)",
+  "version": "2.0.0",
+  "description": "Group Expense Splitter MERN API (Section 223, Group LG-3)",
   "type": "module",
   "main": "server.js",
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "dev": "node --watch server.js",
     "start": "node server.js",
-    "db:init": "node config/initDb.js",
-    "db:seed": "node config/seed.js",
-    "db:seed:mongo": "node config/seedMongo.js"
+    "dev": "node --watch server.js",
+    "db:seed:mongo": "node config/seedMongo.js",
+    "csv:generate": "node samples/generate_large_csv.js"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
-    "better-sqlite3": "^13.2.0",
     "cors": "^2.8.5",
     "csv-parser": "^3.0.0",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
     "jsonwebtoken": "^9.0.3",
-    "mongoose": "^9.13.6",
+    "mongoose": "^9.2.1",
     "multer": "^2.0.0",
     "zod": "^3.24.0"
   }

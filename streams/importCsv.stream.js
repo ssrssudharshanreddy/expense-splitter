@@ -5,15 +5,16 @@ import path from 'node:path';
 import { Transform, Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import csvParser from 'csv-parser';
-import mongoose from 'mongoose';
 import multer from 'multer';
-import { getRuntimePaths } from '../config/db.js';
 import Expense from '../models/Expense.js';
 import ExpenseShare from '../models/ExpenseShare.js';
 import Group from '../models/Group.js';
 import Membership from '../models/Membership.js';
+import { getUploadTempDir } from '../utils/constants.js';
+import { createHttpError, getId, isValidIsoDate, isValidObjectId, sendSuccess } from '../utils/http.js';
+import { fromPaise, splitEqually, toPaise } from '../utils/money.js';
 
-const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
 const MAX_REJECTED_PREVIEW = 100;
 const INSERT_BATCH_SIZE = 100;
 
@@ -27,53 +28,13 @@ const ALLOWED_MIME_TYPES = new Set([
 ]);
 
 const CATEGORY_KEYWORDS = [
-  {
-    category: 'Food',
-    keywords: [
-      'swiggy', 'zomato', 'starbucks', 'zepto', 'restaurant', 'cafe',
-      'biryani', 'pizza', 'dominos', 'kfc', 'mcdonalds', 'food',
-      'dining', 'dinner', 'lunch', 'breakfast',
-    ],
-  },
-  {
-    category: 'Transport',
-    keywords: [
-      'uber', 'ola', 'metro', 'bmrcl', 'rapido', 'irctc', 'fuel',
-      'petrol', 'diesel', 'cab', 'flight', 'airline', 'railway', 'bus', 'auto', 'toll',
-    ],
-  },
-  {
-    category: 'Utilities',
-    keywords: [
-      'bescom', 'electricity', 'power', 'airtel', 'jio', 'broadband',
-      'fiber', 'wifi', 'indane', 'lpg', 'gas', 'water', 'recharge', 'bill',
-    ],
-  },
-  {
-    category: 'Rent',
-    keywords: ['rent', 'landlord', 'society maintenance', 'maintenance', 'lease', 'hostel'],
-  },
-  {
-    category: 'Entertainment',
-    keywords: [
-      'bookmyshow', 'netflix', 'pvr', 'inox', 'spotify', 'prime video',
-      'hotstar', 'cinema', 'movie', 'concert', 'gaming', 'tickets',
-    ],
-  },
-  {
-    category: 'Shopping',
-    keywords: [
-      'amazon', 'flipkart', 'myntra', 'dmart', 'grocery', 'blinkit',
-      'bigbasket', 'mall', 'ajio', 'meesho', 'fashion', 'store',
-    ],
-  },
+  { category: 'Food', keywords: ['swiggy', 'zomato', 'starbucks', 'zepto', 'restaurant', 'cafe', 'biryani', 'pizza', 'dominos', 'kfc', 'mcdonalds', 'food', 'dining', 'dinner', 'lunch', 'breakfast'] },
+  { category: 'Transport', keywords: ['uber', 'ola', 'metro', 'bmrcl', 'rapido', 'irctc', 'fuel', 'petrol', 'diesel', 'cab', 'flight', 'airline', 'railway', 'bus', 'auto', 'toll'] },
+  { category: 'Utilities', keywords: ['bescom', 'electricity', 'power', 'airtel', 'jio', 'broadband', 'fiber', 'wifi', 'indane', 'lpg', 'gas', 'water', 'recharge', 'bill'] },
+  { category: 'Rent', keywords: ['rent', 'landlord', 'society maintenance', 'maintenance', 'lease', 'hostel'] },
+  { category: 'Entertainment', keywords: ['bookmyshow', 'netflix', 'pvr', 'inox', 'spotify', 'prime video', 'hotstar', 'cinema', 'movie', 'concert', 'gaming', 'tickets'] },
+  { category: 'Shopping', keywords: ['amazon', 'flipkart', 'myntra', 'dmart', 'grocery', 'blinkit', 'bigbasket', 'mall', 'ajio', 'meesho', 'fashion', 'store'] },
 ];
-
-function createHttpError(statusCode, message) {
-  const err = new Error(message);
-  err.statusCode = statusCode;
-  return err;
-}
 
 export function categorizeNarration(narration) {
   const lower = String(narration || '').toLowerCase();
@@ -83,17 +44,6 @@ export function categorizeNarration(narration) {
     }
   }
   return 'Other';
-}
-
-function isValidIsoDate(value) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const [y, m, d] = value.split('-').map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  return (
-    dt.getUTCFullYear() === y &&
-    dt.getUTCMonth() === m - 1 &&
-    dt.getUTCDate() === d
-  );
 }
 
 function parseStrictNumber(raw) {
@@ -106,7 +56,7 @@ function parseStrictNumber(raw) {
 
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => {
-    const { uploadTempDir } = getRuntimePaths();
+    const uploadTempDir = getUploadTempDir();
     mkdir(uploadTempDir, { recursive: true })
       .then(() => cb(null, uploadTempDir))
       .catch((err) => cb(err));
@@ -121,10 +71,8 @@ const upload = multer({
   limits: { fileSize: MAX_FILE_SIZE_BYTES, files: 1 },
   fileFilter: (_req, file, cb) => {
     const ext = path.extname(file.originalname || '').toLowerCase();
-    const isCsvExt = ext === '.csv';
-    const isAllowedMime = ALLOWED_MIME_TYPES.has((file.mimetype || '').toLowerCase());
-
-    if (!isCsvExt || !isAllowedMime) {
+    const mime = (file.mimetype || '').toLowerCase();
+    if (ext !== '.csv' || !ALLOWED_MIME_TYPES.has(mime)) {
       return cb(createHttpError(400, 'Only .csv files are allowed'));
     }
     return cb(null, true);
@@ -132,33 +80,7 @@ const upload = multer({
 });
 
 export function uploadCsvMiddleware(req, res, next) {
-  upload.single('file')(req, res, (err) => {
-    if (!err) return next();
-
-    if (err instanceof multer.MulterError) {
-      if (err.code === 'LIMIT_FILE_SIZE') {
-        return next(createHttpError(400, 'CSV file exceeds the 10 MB size limit'));
-      }
-      if (err.code === 'LIMIT_UNEXPECTED_FILE') {
-        return next(createHttpError(400, 'Expected upload field named "file"'));
-      }
-      return next(createHttpError(400, err.message));
-    }
-
-    return next(err);
-  });
-}
-
-function computeEqualSharesInPaise(expenseId, amountPaise, memberIds) {
-  const count = memberIds.length;
-  const basePaise = Math.floor(amountPaise / count);
-  let remainder = amountPaise - basePaise * count;
-
-  return memberIds.map((userId) => {
-    const paise = basePaise + (remainder > 0 ? 1 : 0);
-    if (remainder > 0) remainder -= 1;
-    return { expense: expenseId, user: userId, shareAmount: paise / 100, isSettled: false };
-  });
+  upload.single('file')(req, res, (err) => next(err));
 }
 
 async function safeUnlink(filePath) {
@@ -181,7 +103,7 @@ export async function importExpensesCsv(req, res, next) {
     }
 
     const groupId = req.params.id;
-    if (!mongoose.isValidObjectId(groupId)) {
+    if (!isValidObjectId(groupId)) {
       return next(createHttpError(400, 'Invalid group id'));
     }
 
@@ -191,9 +113,7 @@ export async function importExpensesCsv(req, res, next) {
     }
 
     const memberships = await Membership.find({ group: groupId }).select('user').lean();
-    const memberIds = [
-      ...new Set([String(group.owner), ...memberships.map((m) => String(m.user))]),
-    ];
+    const memberIds = [...new Set([getId(group.owner), ...memberships.map((m) => getId(m.user))])];
 
     let rowNumber = 0;
     let importedCount = 0;
@@ -212,7 +132,6 @@ export async function importExpensesCsv(req, res, next) {
       objectMode: true,
       transform(rawRow, _encoding, callback) {
         rowNumber += 1;
-
         const txnDate = String(rawRow.txn_date ?? '').trim();
         const narration = String(rawRow.narration ?? '').trim();
         const debit = parseStrictNumber(rawRow.debit);
@@ -234,18 +153,16 @@ export async function importExpensesCsv(req, res, next) {
           recordRejection('Negative debit or credit amount');
           return callback();
         }
-
         if (credit > 0 && debit === 0) {
           skippedCreditCount += 1;
           return callback();
         }
-
         if (debit === 0) {
           recordRejection('Zero debit amount');
           return callback();
         }
 
-        const amountPaise = Math.round(debit * 100);
+        const amountPaise = toPaise(debit);
         if (amountPaise <= 0) {
           recordRejection('Debit amount must be at least 0.01');
           return callback();
@@ -260,14 +177,13 @@ export async function importExpensesCsv(req, res, next) {
             title: narration.slice(0, 80),
             description: narration,
             originalNarration: narration,
-            amount: amountPaise / 100,
+            amount: fromPaise(amountPaise),
             category: categorizeNarration(narration),
             splitType: 'equal',
             source: 'csv_import',
             expenseDate: new Date(`${txnDate}T00:00:00.000Z`),
           },
         });
-
         return callback();
       },
     });
@@ -275,26 +191,20 @@ export async function importExpensesCsv(req, res, next) {
     let batch = [];
     const flushBatch = async () => {
       if (batch.length === 0) return;
-
       const current = batch;
       batch = [];
 
-      const inserted = await Expense.insertMany(
-        current.map((item) => item.doc),
-        { ordered: true }
-      );
-
+      const inserted = await Expense.insertMany(current.map((x) => x.doc), { ordered: true });
       const shareDocs = [];
       for (let i = 0; i < inserted.length; i += 1) {
-        shareDocs.push(
-          ...computeEqualSharesInPaise(inserted[i]._id, current[i].amountPaise, memberIds)
-        );
+        const split = splitEqually(current[i].amountPaise, memberIds);
+        for (const s of split) {
+          shareDocs.push({ expense: inserted[i]._id, user: s.user, shareAmount: s.shareAmount, isSettled: false });
+        }
       }
-
       if (shareDocs.length > 0) {
         await ExpenseShare.insertMany(shareDocs, { ordered: true });
       }
-
       importedCount += inserted.length;
     };
 
@@ -313,27 +223,19 @@ export async function importExpensesCsv(req, res, next) {
       },
     });
 
-    const parserStream = csvParser({
-      mapHeaders: ({ header }) => header.trim().toLowerCase(),
-    });
-
     await pipeline(
       createReadStream(tempFilePath, { encoding: 'utf8' }),
-      parserStream,
+      csvParser({ mapHeaders: ({ header }) => header.trim().toLowerCase() }),
       validatorTransform,
       dbWritable
     );
 
-    return res.status(201).json({
-      success: true,
-      data: {
-        importedCount,
-        skippedCreditCount,
-        rejectedCount,
-        rejectedRows,
-      },
-      message: 'CSV import completed',
-    });
+    return sendSuccess(
+      res,
+      201,
+      { importedCount, skippedCreditCount, rejectedCount, rejectedRows },
+      'CSV import completed'
+    );
   } catch (err) {
     return next(err);
   } finally {

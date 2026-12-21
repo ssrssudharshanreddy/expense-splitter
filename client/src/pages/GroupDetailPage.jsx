@@ -1,20 +1,15 @@
-import {
-  AlertCircle,
-  ArrowLeft,
-  FileSpreadsheet,
-  Loader2,
-  Receipt,
-  Scale,
-  Users,
-} from 'lucide-react';
+import { ArrowLeft, FileSpreadsheet, Receipt, Scale, Users } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import api, { extractApiError, getId } from './api';
-import { useAuth } from './AuthContext';
-import BalancesTab from './BalancesTab';
-import CsvPanel from './CsvPanel';
-import ExpensesTab from './ExpensesTab';
-import MembersTab from './MembersTab';
+import Alert from '../components/Alert';
+import BalancesTab from '../components/BalancesTab';
+import CsvPanel from '../components/CsvPanel';
+import EmptyState from '../components/EmptyState';
+import ExpensesTab from '../components/ExpensesTab';
+import MembersTab from '../components/MembersTab';
+import { useAuth } from '../context/AuthContext';
+import api, { extractApiError } from '../lib/api';
+import { isGroupManager } from '../lib/format';
 
 export default function GroupDetailPage() {
   const { id: groupId } = useParams();
@@ -27,9 +22,7 @@ export default function GroupDetailPage() {
   const [activeTab, setActiveTab] = useState('expenses');
   const [refreshTick, setRefreshTick] = useState(0);
 
-  const canManageGroup =
-    Boolean(group) &&
-    (user?.role === 'admin' || getId(group.owner) === getId(user));
+  const canManageGroup = isGroupManager(user, group);
 
   const fetchGroupAndMembers = useCallback(async () => {
     setLoading(true);
@@ -52,17 +45,10 @@ export default function GroupDetailPage() {
     fetchGroupAndMembers();
   }, [fetchGroupAndMembers]);
 
-  const bumpRefresh = useCallback(() => {
-    setRefreshTick((t) => t + 1);
-  }, []);
+  const bumpRefresh = useCallback(() => setRefreshTick((t) => t + 1), []);
 
   if (loading) {
-    return (
-      <div className="flex items-center justify-center py-20 text-sm text-slate-500">
-        <Loader2 className="mr-2 h-5 w-5 animate-spin text-indigo-600" />
-        Loading group...
-      </div>
-    );
+    return <EmptyState loading title="Loading group..." />;
   }
 
   if (error) {
@@ -75,10 +61,7 @@ export default function GroupDetailPage() {
           <ArrowLeft className="h-4 w-4" />
           Back to groups
         </Link>
-        <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>{error.message}</span>
-        </div>
+        <Alert variant="error" message={error.message} details={error.details} />
       </div>
     );
   }
@@ -89,7 +72,7 @@ export default function GroupDetailPage() {
     { id: 'members', label: `Members (${members.length})`, icon: Users },
   ];
   if (canManageGroup) {
-    tabs.push({ id: 'csv', label: 'CSV Import / Export', icon: FileSpreadsheet });
+    tabs.push({ id: 'csv', label: 'CSV', icon: FileSpreadsheet });
   }
 
   const ownerName = typeof group.owner === 'object' ? group.owner?.name : 'Owner';
@@ -106,15 +89,13 @@ export default function GroupDetailPage() {
         </Link>
         <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-              {group.name}
-            </h1>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">{group.name}</h1>
             <p className="mt-0.5 text-sm text-slate-500">
               {group.description || 'Shared group expense ledger'} · Owner: {ownerName}
             </p>
           </div>
           {canManageGroup && (
-            <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 border border-indigo-100">
+            <span className="rounded-full border border-indigo-100 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
               Manager Access
             </span>
           )}

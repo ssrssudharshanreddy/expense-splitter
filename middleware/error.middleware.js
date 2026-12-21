@@ -1,25 +1,13 @@
 import { appendFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import multer from 'multer';
 import { ZodError } from 'zod';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const PROJECT_ROOT = path.resolve(__dirname, '..');
-
-function getErrorLogPath() {
-  const configuredDir = process.env.LOG_DIR || './logs';
-  const logDir = path.isAbsolute(configuredDir)
-    ? configuredDir
-    : path.resolve(PROJECT_ROOT, configuredDir);
-  return { logDir, logFile: path.join(logDir, 'error.log') };
-}
+import { getLogDir } from '../utils/constants.js';
 
 async function logErrorToFile(err, req, statusCode) {
   try {
-    const { logDir, logFile } = getErrorLogPath();
+    const logDir = getLogDir();
     await mkdir(logDir, { recursive: true });
-
     const entry = {
       timestamp: new Date().toISOString(),
       statusCode,
@@ -31,8 +19,7 @@ async function logErrorToFile(err, req, statusCode) {
       message: err?.message ?? 'Unknown error',
       stack: err?.stack ?? null,
     };
-
-    await appendFile(logFile, `${JSON.stringify(entry)}\n`, 'utf8');
+    await appendFile(path.join(logDir, 'error.log'), `${JSON.stringify(entry)}\n`, 'utf8');
   } catch (logErr) {
     console.error('Failed to write error log:', logErr.message);
   }
@@ -46,16 +33,21 @@ export async function errorHandler(err, req, res, _next) {
   if (err instanceof ZodError) {
     statusCode = 400;
     errorMessage = 'Validation failed';
-    details = err.issues.map((issue) => ({
-      field: issue.path.join('.'),
-      message: issue.message,
-    }));
+    details = err.issues.map((i) => ({ field: i.path.join('.'), message: i.message }));
   } else if (
     err?.type === 'entity.parse.failed' ||
     (err instanceof SyntaxError && err.status === 400 && 'body' in err)
   ) {
     statusCode = 400;
     errorMessage = 'Invalid JSON payload';
+  } else if (err instanceof multer.MulterError) {
+    statusCode = 400;
+    errorMessage =
+      err.code === 'LIMIT_FILE_SIZE'
+        ? 'CSV file exceeds the 10 MB size limit'
+        : err.code === 'LIMIT_UNEXPECTED_FILE'
+        ? 'Expected upload field named "file"'
+        : err.message;
   } else if (err?.name === 'CastError') {
     statusCode = 400;
     errorMessage = `Invalid value for field "${err.path}"`;
@@ -81,14 +73,8 @@ export async function errorHandler(err, req, res, _next) {
 
   await logErrorToFile(err, req, statusCode);
 
-  const payload = {
-    success: false,
-    error: errorMessage,
-  };
-
-  if (details !== undefined) {
-    payload.details = details;
-  }
+  const payload = { success: false, error: errorMessage };
+  if (details !== undefined) payload.details = details;
 
   if (statusCode === 500 && process.env.NODE_ENV !== 'production') {
     console.error('Unhandled error:', err.stack || err.message);
