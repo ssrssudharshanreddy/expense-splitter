@@ -30,22 +30,24 @@ Full-stack MERN application (**Section 223, Group LG-3**) implementing **privacy
 
 ## Setup Instructions (PowerShell)
 ```powershell
-npm install
-cd client; npm install; cd ..
+cd backend; npm install; cd ..
+cd frontend; npm install; cd ..
 
-Copy-Item .env.example .env
-Copy-Item client\.env.example client\.env
+Copy-Item backend\.env.example backend\.env
+Copy-Item frontend\.env.example frontend\.env
 
 # Seed demo data (local MongoDB override if Atlas IP is not allowlisted)
+cd backend
 $env:MONGODB_URI = 'mongodb://127.0.0.1:27017/expense_splitter'
 npm run db:seed:mongo
 
 # Terminal 1 (API: http://localhost:5000)
+cd backend
 $env:MONGODB_URI = 'mongodb://127.0.0.1:27017/expense_splitter'
 npm run dev
 
 # Terminal 2 (UI: http://localhost:5173)
-cd client; npm run dev
+cd frontend; npm run dev
 ```
 
 ### Demo Seed Accounts (dev only)

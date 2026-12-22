@@ -16,5 +16,5 @@ Each team member owns their respective backend and frontend files and is respons
 ## Shared Engineering Standards
 - ES Modules (`"type": "module"`), Express 5 (`req.validated`, `app.use` 404), Mongoose (`returnDocument: 'after'`).
 - Uniform JSON responses: `{ success: true, data, message }` / `{ success: false, error, details? }`.
-- Integer-paise math (`utils/money.js` and `client/src/lib/format.js`).
+- Integer-paise math (`backend/utils/money.js` and `frontend/src/lib/format.js`).
 - Zero `fs.*Sync`, zero `multer.memoryStorage()`, zero `fs.readFile` on CSVs, zero `passwordHash` leaks.
