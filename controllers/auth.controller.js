@@ -2,20 +2,22 @@ import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import User from '../models/User.js';
-import { MEMBER_ROLES, SAFE_USER_FIELDS } from '../utils/constants.js';
+import { SAFE_USER_FIELDS } from '../utils/constants.js';
 import { createHttpError, sendSuccess } from '../utils/http.js';
 
 const BCRYPT_ROUNDS = 10;
 
+// Public registration only creates standard global 'user' accounts
+// (group ownership is dynamic per group via Membership.role)
 const registerSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100),
   email: z.string().trim().email('Valid email is required').transform((v) => v.toLowerCase()),
   password: z.string().min(8, 'Password must be at least 8 characters').max(128),
   role: z
-    .enum(MEMBER_ROLES, {
-      errorMap: () => ({ message: "Role must be 'member' or 'group_owner'" }),
+    .enum(['user'], {
+      errorMap: () => ({ message: "Global role must be 'user' on self-registration" }),
     })
-    .default('member'),
+    .default('user'),
 });
 
 const loginSchema = z.object({
@@ -29,6 +31,7 @@ function toSafeUser(user) {
     name: user.name,
     email: user.email,
     role: user.role,
+    status: user.status || 'active',
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
   };
@@ -51,7 +54,7 @@ export async function register(req, res, next) {
         name: body.name,
         email: body.email,
         passwordHash,
-        role: body.role,
+        role: 'user',
       });
     } catch (dbErr) {
       if (dbErr?.code === 11000) {
@@ -74,6 +77,9 @@ export async function login(req, res, next) {
     const user = await User.findOne({ email: body.email }).select('+passwordHash');
     if (!user || !(await bcrypt.compare(body.password, user.passwordHash))) {
       return next(createHttpError(401, 'Invalid email or password'));
+    }
+    if (user.status === 'suspended') {
+      return next(createHttpError(403, 'Account is suspended'));
     }
 
     const secret = process.env.JWT_SECRET;

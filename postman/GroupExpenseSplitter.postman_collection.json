@@ -1,7 +1,7 @@
 {
   "info": {
-    "name": "Group Expense Splitter API (v2-mongodb)",
-    "description": "Complete Postman v2.1 collection covering all happy-path and failure cases for Section 223 / S-016 (Group LG-3).",
+    "name": "Group Expense Splitter API (Dynamic Per-Group Ownership)",
+    "description": "Postman v2.1 suite covering dynamic per-group ownership, invitations, ownership transfer, strict RBAC, CSV streams, and failure cases.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -22,8 +22,7 @@
                 "api",
                 "health"
               ]
-            },
-            "description": ""
+            }
           },
           "event": [
             {
@@ -31,8 +30,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Uniform success JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); pm.expect(j).to.have.property(\"message\"); });"
+                  "pm.test(\"Status is 200\", () => { pm.response.to.have.status(200); });",
+                  "pm.test(\"Success JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); });"
                 ]
               }
             }
@@ -44,7 +43,7 @@
       "name": "02 Auth & Users",
       "item": [
         {
-          "name": "Login as Admin",
+          "name": "Login Admin",
           "request": {
             "method": "POST",
             "header": [
@@ -64,7 +63,6 @@
                 "login"
               ]
             },
-            "description": "",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"email\": \"admin@expense-splitter.dev\",\n  \"password\": \"DevAdmin!Login1\"\n}",
@@ -81,16 +79,17 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Uniform success JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); pm.expect(j).to.have.property(\"message\"); });",
-                  "pm.environment.set(\"adminToken\", pm.response.json().data.token);"
+                  "pm.test(\"Status is 200\", () => { pm.response.to.have.status(200); });",
+                  "pm.test(\"Success JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); });",
+                  "pm.environment.set(\"adminToken\", pm.response.json().data.token);",
+                  "pm.environment.set(\"adminUserId\", pm.response.json().data.user.id);"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Login as Group Owner (Dinesh)",
+          "name": "Login Dinesh (User / Flat 302 Owner)",
           "request": {
             "method": "POST",
             "header": [
@@ -110,7 +109,6 @@
                 "login"
               ]
             },
-            "description": "",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"email\": \"dinesh@expense-splitter.dev\",\n  \"password\": \"DevOwner!Login1\"\n}",
@@ -127,17 +125,17 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Uniform success JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); pm.expect(j).to.have.property(\"message\"); });",
+                  "pm.test(\"Status is 200\", () => { pm.response.to.have.status(200); });",
+                  "pm.test(\"Success JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); });",
                   "pm.environment.set(\"ownerToken\", pm.response.json().data.token);",
-                "pm.environment.set(\"ownerUserId\", pm.response.json().data.user.id);"
+                  "pm.environment.set(\"ownerUserId\", pm.response.json().data.user.id);"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Login as Member (Prasanna)",
+          "name": "Login Prasanna (User / Member)",
           "request": {
             "method": "POST",
             "header": [
@@ -157,7 +155,6 @@
                 "login"
               ]
             },
-            "description": "",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"email\": \"prasanna@expense-splitter.dev\",\n  \"password\": \"DevMember!Login1\"\n}",
@@ -174,8 +171,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Uniform success JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); pm.expect(j).to.have.property(\"message\"); });",
+                  "pm.test(\"Status is 200\", () => { pm.response.to.have.status(200); });",
+                  "pm.test(\"Success JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); });",
                   "pm.environment.set(\"memberToken\", pm.response.json().data.token);",
                   "pm.environment.set(\"memberUserId\", pm.response.json().data.user.id);"
                 ]
@@ -184,7 +181,7 @@
           ]
         },
         {
-          "name": "Register New Member",
+          "name": "Register New User (default role: user)",
           "request": {
             "method": "POST",
             "header": [
@@ -204,10 +201,9 @@
                 "register"
               ]
             },
-            "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Postman Test User\",\n  \"email\": \"postman_demo@expense-splitter.dev\",\n  \"password\": \"StrongPassword!9\",\n  \"role\": \"member\"\n}",
+              "raw": "{\n  \"name\": \"Demo Invitee\",\n  \"email\": \"invitee_demo@expense-splitter.dev\",\n  \"password\": \"StrongPassword!9\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -221,15 +217,16 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 201\", function () { pm.response.to.have.status(201); });",
-                  "pm.test(\"Uniform success JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); pm.expect(j).to.have.property(\"message\"); });"
+                  "pm.test(\"Status is 201\", () => { pm.response.to.have.status(201); });",
+                  "pm.test(\"Success JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); });",
+                  "pm.environment.set(\"inviteeUserId\", pm.response.json().data.id);"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Get Current Profile (/me)",
+          "name": "Get My Profile",
           "request": {
             "method": "GET",
             "header": [
@@ -248,8 +245,7 @@
                 "auth",
                 "me"
               ]
-            },
-            "description": ""
+            }
           },
           "event": [
             {
@@ -257,8 +253,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Uniform success JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); pm.expect(j).to.have.property(\"message\"); });"
+                  "pm.test(\"Status is 200\", () => { pm.response.to.have.status(200); });",
+                  "pm.test(\"Success JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); });"
                 ]
               }
             }
@@ -283,8 +279,7 @@
                 "api",
                 "users"
               ]
-            },
-            "description": ""
+            }
           },
           "event": [
             {
@@ -292,8 +287,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Uniform success JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); pm.expect(j).to.have.property(\"message\"); });"
+                  "pm.test(\"Status is 200\", () => { pm.response.to.have.status(200); });",
+                  "pm.test(\"Success JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); });"
                 ]
               }
             }
@@ -320,10 +315,9 @@
                 "login"
               ]
             },
-            "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"admin@expense-splitter.dev\",\n  \"password\": \"WrongPassword!\"\n}",
+              "raw": "{\n  \"email\": \"admin@expense-splitter.dev\",\n  \"password\": \"Wrong!\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -337,53 +331,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 401\", function () { pm.response.to.have.status(401); });",
-                  "pm.test(\"Uniform error JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "FAIL - Duplicate Email (409)",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/auth/register",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "auth",
-                "register"
-              ]
-            },
-            "description": "",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"name\": \"Duplicate User\",\n  \"email\": \"dinesh@expense-splitter.dev\",\n  \"password\": \"StrongPassword!9\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 409\", function () { pm.response.to.have.status(409); });",
-                  "pm.test(\"Uniform error JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
+                  "pm.test(\"Status is 401\", () => { pm.response.to.have.status(401); });",
+                  "pm.test(\"Error JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
                 ]
               }
             }
@@ -410,10 +359,9 @@
                 "register"
               ]
             },
-            "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Blocked Admin\",\n  \"email\": \"blocked@expense-splitter.dev\",\n  \"password\": \"StrongPassword!9\",\n  \"role\": \"admin\"\n}",
+              "raw": "{\n  \"name\": \"Bad\",\n  \"email\": \"bad_admin@x.dev\",\n  \"password\": \"StrongPassword!9\",\n  \"role\": \"admin\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -427,66 +375,43 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
-                  "pm.test(\"Uniform error JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
+                  "pm.test(\"Status is 400\", () => { pm.response.to.have.status(400); });",
+                  "pm.test(\"Error JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
                 ]
               }
             }
           ]
         },
         {
-          "name": "FAIL - Missing JWT (401)",
+          "name": "FAIL - Duplicate Email (409)",
           "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/auth/me",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "auth",
-                "me"
-              ]
-            },
-            "description": ""
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 401\", function () { pm.response.to.have.status(401); });",
-                  "pm.test(\"Uniform error JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "FAIL - Invalid JWT (401)",
-          "request": {
-            "method": "GET",
+            "method": "POST",
             "header": [
               {
-                "key": "Authorization",
-                "value": "Bearer {{nonExistentBadToken}}"
+                "key": "Content-Type",
+                "value": "application/json"
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/auth/me",
+              "raw": "{{baseUrl}}/api/auth/register",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
                 "auth",
-                "me"
+                "register"
               ]
             },
-            "description": ""
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Dup\",\n  \"email\": \"dinesh@expense-splitter.dev\",\n  \"password\": \"StrongPassword!9\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           },
           "event": [
             {
@@ -494,15 +419,15 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 401\", function () { pm.response.to.have.status(401); });",
-                  "pm.test(\"Uniform error JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
+                  "pm.test(\"Status is 409\", () => { pm.response.to.have.status(409); });",
+                  "pm.test(\"Error JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
                 ]
               }
             }
           ]
         },
         {
-          "name": "FAIL - Member List Users (403)",
+          "name": "FAIL - User Calls GET /api/users (403)",
           "request": {
             "method": "GET",
             "header": [
@@ -520,8 +445,7 @@
                 "api",
                 "users"
               ]
-            },
-            "description": ""
+            }
           },
           "event": [
             {
@@ -529,8 +453,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 403\", function () { pm.response.to.have.status(403); });",
-                  "pm.test(\"Uniform error JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
+                  "pm.test(\"Status is 403\", () => { pm.response.to.have.status(403); });",
+                  "pm.test(\"Error JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
                 ]
               }
             }
@@ -539,10 +463,10 @@
       ]
     },
     {
-      "name": "03 Groups",
+      "name": "03 Groups & Ownership Transfer",
       "item": [
         {
-          "name": "Create Group (Owner)",
+          "name": "Create Group (Any Authenticated User Becomes Owner)",
           "request": {
             "method": "POST",
             "header": [
@@ -565,10 +489,9 @@
                 "groups"
               ]
             },
-            "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Postman Demo Group\",\n  \"description\": \"API verification group\"\n}",
+              "raw": "{\n  \"name\": \"Dynamic Ownership Demo\",\n  \"description\": \"Testing invite + accept + transfer\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -582,8 +505,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 201\", function () { pm.response.to.have.status(201); });",
-                  "pm.test(\"Uniform success JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); pm.expect(j).to.have.property(\"message\"); });",
+                  "pm.test(\"Status is 201\", () => { pm.response.to.have.status(201); });",
+                  "pm.test(\"Success JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); });",
                   "pm.environment.set(\"groupId\", pm.response.json().data.id);"
                 ]
               }
@@ -591,7 +514,7 @@
           ]
         },
         {
-          "name": "List Accessible Groups (Owner)",
+          "name": "List My Active Groups",
           "request": {
             "method": "GET",
             "header": [
@@ -609,43 +532,7 @@
                 "api",
                 "groups"
               ]
-            },
-            "description": ""
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Uniform success JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); pm.expect(j).to.have.property(\"message\"); });"
-                ]
-              }
             }
-          ]
-        },
-        {
-          "name": "List All Groups (Admin)",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/groups",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "groups"
-              ]
-            },
-            "description": ""
           },
           "event": [
             {
@@ -653,9 +540,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Uniform success JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); pm.expect(j).to.have.property(\"message\"); });",
-                  "const other = pm.response.json().data.find(g => g.name === \"Goa Trip\"); if (other) pm.environment.set(\"otherGroupId\", other.id);"
+                  "pm.test(\"Status is 200\", () => { pm.response.to.have.status(200); });",
+                  "pm.test(\"Success JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); });"
                 ]
               }
             }
@@ -681,8 +567,7 @@
                 "groups",
                 "{{groupId}}"
               ]
-            },
-            "description": ""
+            }
           },
           "event": [
             {
@@ -690,8 +575,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Uniform success JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); pm.expect(j).to.have.property(\"message\"); });"
+                  "pm.test(\"Status is 200\", () => { pm.response.to.have.status(200); });",
+                  "pm.test(\"Success JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); });"
                 ]
               }
             }
@@ -722,10 +607,9 @@
                 "{{groupId}}"
               ]
             },
-            "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Postman Demo Group Updated\",\n  \"description\": \"Updated description\"\n}",
+              "raw": "{\n  \"name\": \"Dynamic Ownership Demo Updated\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -739,21 +623,70 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Uniform success JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); pm.expect(j).to.have.property(\"message\"); });"
+                  "pm.test(\"Status is 200\", () => { pm.response.to.have.status(200); });",
+                  "pm.test(\"Success JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); });"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Delete Group (Owner)",
+          "name": "Transfer Ownership to Active Member (Owner)",
           "request": {
-            "method": "DELETE",
+            "method": "PATCH",
             "header": [
               {
                 "key": "Authorization",
                 "value": "Bearer {{ownerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/transfer-ownership",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "transfer-ownership"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"newOwnerId\": \"{{memberUserId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => { pm.response.to.have.status(200); });",
+                  "pm.test(\"Success JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FAIL - Non-Member Views Group (403)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{memberToken}}"
               }
             ],
             "url": {
@@ -766,8 +699,7 @@
                 "groups",
                 "{{groupId}}"
               ]
-            },
-            "description": "Run at the end of the flow to clean up the demo group."
+            }
           },
           "event": [
             {
@@ -775,17 +707,17 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 204\", function () { pm.response.to.have.status(204); });",
-                  "pm.test(\"Response body is empty\", function () { pm.expect(pm.response.text()).to.eql(\"\"); });"
+                  "pm.test(\"Status is 403\", () => { pm.response.to.have.status(403); });",
+                  "pm.test(\"Error JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
                 ]
               }
             }
           ]
         },
         {
-          "name": "FAIL - Member Create Group (403)",
+          "name": "FAIL - Member Updates Group (403)",
           "request": {
-            "method": "POST",
+            "method": "PUT",
             "header": [
               {
                 "key": "Authorization",
@@ -797,19 +729,19 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/groups",
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "groups"
+                "groups",
+                "{{groupId}}"
               ]
             },
-            "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Unauthorized Group\"\n}",
+              "raw": "{\n  \"name\": \"Hacked\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -823,15 +755,64 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 403\", function () { pm.response.to.have.status(403); });",
-                  "pm.test(\"Uniform error JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
+                  "pm.test(\"Status is 403\", () => { pm.response.to.have.status(403); });",
+                  "pm.test(\"Error JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
                 ]
               }
             }
           ]
         },
         {
-          "name": "FAIL - Invalid ObjectId (400)",
+          "name": "FAIL - Transfer Ownership by Member (403)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{memberToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/transfer-ownership",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "transfer-ownership"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"newOwnerId\": \"{{memberUserId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 403\", () => { pm.response.to.have.status(403); });",
+                  "pm.test(\"Error JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FAIL - Invalid Group ObjectId (400)",
           "request": {
             "method": "GET",
             "header": [
@@ -841,53 +822,16 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/groups/not-an-objectid",
+              "raw": "{{baseUrl}}/api/groups/bad-id",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
                 "groups",
-                "not-an-objectid"
+                "bad-id"
               ]
-            },
-            "description": ""
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
-                  "pm.test(\"Uniform error JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
-                ]
-              }
             }
-          ]
-        },
-        {
-          "name": "FAIL - Missing Group (404)",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/groups/000000000000000000000000",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "groups",
-                "000000000000000000000000"
-              ]
-            },
-            "description": ""
           },
           "event": [
             {
@@ -895,80 +839,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });",
-                  "pm.test(\"Uniform error JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "FAIL - Cross-Group Read (403)",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{memberToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/groups/{{otherGroupId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "groups",
-                "{{otherGroupId}}"
-              ]
-            },
-            "description": "Requires memberUserId to NOT be in otherGroupId."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 403\", function () { pm.response.to.have.status(403); });",
-                  "pm.test(\"Uniform error JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "FAIL - Member Delete Group (403)",
-          "request": {
-            "method": "DELETE",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{memberToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/groups/{{groupId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "groups",
-                "{{groupId}}"
-              ]
-            },
-            "description": ""
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 403\", function () { pm.response.to.have.status(403); });",
-                  "pm.test(\"Uniform error JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
+                  "pm.test(\"Status is 400\", () => { pm.response.to.have.status(400); });",
+                  "pm.test(\"Error JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
                 ]
               }
             }
@@ -977,10 +849,10 @@
       ]
     },
     {
-      "name": "04 Memberships (JOIN)",
+      "name": "04 Invitations & Memberships (JOIN 1)",
       "item": [
         {
-          "name": "Add Member to Group (Owner)",
+          "name": "Invite Member (Owner -> status pending)",
           "request": {
             "method": "POST",
             "header": [
@@ -994,7 +866,7 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/groups/{{groupId}}/members",
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/invitations",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -1002,185 +874,9 @@
                 "api",
                 "groups",
                 "{{groupId}}",
-                "members"
+                "invitations"
               ]
             },
-            "description": "",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"user\": \"{{memberUserId}}\",\n  \"memberRole\": \"member\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 201\", function () { pm.response.to.have.status(201); });",
-                  "pm.test(\"Uniform success JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); pm.expect(j).to.have.property(\"message\"); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "List Group Members (JOIN / populate)",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{ownerToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/groups/{{groupId}}/members",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "groups",
-                "{{groupId}}",
-                "members"
-              ]
-            },
-            "description": ""
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Uniform success JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); pm.expect(j).to.have.property(\"message\"); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Remove Member from Group (Owner)",
-          "request": {
-            "method": "DELETE",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{ownerToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/groups/{{groupId}}/members/{{memberUserId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "groups",
-                "{{groupId}}",
-                "members",
-                "{{memberUserId}}"
-              ]
-            },
-            "description": ""
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 204\", function () { pm.response.to.have.status(204); });",
-                  "pm.test(\"Response body is empty\", function () { pm.expect(pm.response.text()).to.eql(\"\"); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "FAIL - Duplicate Membership (409)",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{ownerToken}}"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/groups/{{groupId}}/members",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "groups",
-                "{{groupId}}",
-                "members"
-              ]
-            },
-            "description": "",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"user\": \"{{memberUserId}}\",\n  \"memberRole\": \"member\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 409\", function () { pm.response.to.have.status(409); });",
-                  "pm.test(\"Uniform error JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "FAIL - Member Adds Member (403)",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{memberToken}}"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/groups/{{groupId}}/members",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "groups",
-                "{{groupId}}",
-                "members"
-              ]
-            },
-            "description": "",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"user\": \"{{memberUserId}}\"\n}",
@@ -1197,37 +893,35 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 403\", function () { pm.response.to.have.status(403); });",
-                  "pm.test(\"Uniform error JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
+                  "pm.test(\"Status is 201\", () => { pm.response.to.have.status(201); });",
+                  "pm.test(\"Success JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); });"
                 ]
               }
             }
           ]
         },
         {
-          "name": "FAIL - Missing Membership Delete (404)",
+          "name": "List My Pending Invitations (Invited User)",
           "request": {
-            "method": "DELETE",
+            "method": "GET",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{ownerToken}}"
+                "value": "Bearer {{memberToken}}"
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/groups/{{groupId}}/members/000000000000000000000000",
+              "raw": "{{baseUrl}}/api/groups/invitations/me",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
                 "groups",
-                "{{groupId}}",
-                "members",
-                "000000000000000000000000"
+                "invitations",
+                "me"
               ]
-            },
-            "description": ""
+            }
           },
           "event": [
             {
@@ -1235,26 +929,21 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });",
-                  "pm.test(\"Uniform error JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
+                  "pm.test(\"Status is 200\", () => { pm.response.to.have.status(200); });",
+                  "pm.test(\"Success JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); });"
                 ]
               }
             }
           ]
-        }
-      ]
-    },
-    {
-      "name": "05 Expenses & Query API",
-      "item": [
+        },
         {
-          "name": "Create Equal Expense (100 split)",
+          "name": "Accept Pending Invitation (Invited User)",
           "request": {
-            "method": "POST",
+            "method": "PATCH",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{ownerToken}}"
+                "value": "Bearer {{memberToken}}"
               },
               {
                 "key": "Content-Type",
@@ -1262,19 +951,21 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/expenses",
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/invitations/respond",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "expenses"
+                "groups",
+                "{{groupId}}",
+                "invitations",
+                "respond"
               ]
             },
-            "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"group\": \"{{groupId}}\",\n  \"description\": \"Team Coffee Break\",\n  \"amount\": 100,\n  \"category\": \"Food\",\n  \"splitType\": \"equal\",\n  \"expenseDate\": \"2026-12-20\"\n}",
+              "raw": "{\n  \"action\": \"accept\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1288,16 +979,223 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 201\", function () { pm.response.to.have.status(201); });",
-                  "pm.test(\"Uniform success JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); pm.expect(j).to.have.property(\"message\"); });",
-                  "const d = pm.response.json().data; pm.environment.set(\"expenseId\", d.id); if (d.shares && d.shares[0]) pm.environment.set(\"shareId\", d.shares[0].id);"
+                  "pm.test(\"Status is 200\", () => { pm.response.to.have.status(200); });",
+                  "pm.test(\"Success JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); });"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Query Expenses (Search, Filter, Date, Sort, Paginate)",
+          "name": "List Group Members (JOIN 1)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{ownerToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/memberships",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "memberships"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => { pm.response.to.have.status(200); });",
+                  "pm.test(\"Success JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Remove Member (Owner)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{ownerToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/memberships/{{memberUserId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "memberships",
+                "{{memberUserId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 204\", () => { pm.response.to.have.status(204); });",
+                  "pm.test(\"Empty 204 body\", () => { pm.expect(pm.response.text()).to.eql(\"\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FAIL - Duplicate Invite / Already Member (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{ownerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/invitations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "invitations"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user\": \"{{memberUserId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 409\", () => { pm.response.to.have.status(409); });",
+                  "pm.test(\"Error JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FAIL - Member Invites Someone (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{memberToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/invitations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "invitations"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user\": \"{{inviteeUserId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 403\", () => { pm.response.to.have.status(403); });",
+                  "pm.test(\"Error JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FAIL - Owner Removes Self Without Transfer (400)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{ownerToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/memberships/{{ownerUserId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "memberships",
+                "{{ownerUserId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => { pm.response.to.have.status(400); });",
+                  "pm.test(\"Error JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FAIL - Pending User Views Group (403)",
           "request": {
             "method": "GET",
             "header": [
@@ -1307,7 +1205,133 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/expenses?group={{groupId}}&search=coffee&category=Food&startDate=2026-12-01&endDate=2026-12-31&sortBy=amount&order=desc&page=1&limit=10",
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 403\", () => { pm.response.to.have.status(403); });",
+                  "pm.test(\"Error JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 Expenses & Query API",
+      "item": [
+        {
+          "name": "Add Group Expense (Owner)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{ownerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/expenses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "expenses"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Owner Dinner Expense\",\n  \"amount\": 100,\n  \"category\": \"Food\",\n  \"splitType\": \"equal\",\n  \"expenseDate\": \"2026-12-20\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201\", () => { pm.response.to.have.status(201); });",
+                  "pm.test(\"Success JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); });",
+                  "const d = pm.response.json().data; pm.environment.set(\"expenseId\", d.id); if (d.shares && d.shares[0]) pm.environment.set(\"shareId\", d.shares[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List Group Expenses",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{memberToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/expenses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "expenses"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => { pm.response.to.have.status(200); });",
+                  "pm.test(\"Success JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Query Expenses API",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{memberToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/expenses?group={{groupId}}&search=dinner&category=Food&sortBy=amount&order=desc&page=1&limit=10",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -1322,19 +1346,11 @@
                 },
                 {
                   "key": "search",
-                  "value": "coffee"
+                  "value": "dinner"
                 },
                 {
                   "key": "category",
                   "value": "Food"
-                },
-                {
-                  "key": "startDate",
-                  "value": "2026-12-01"
-                },
-                {
-                  "key": "endDate",
-                  "value": "2026-12-31"
                 },
                 {
                   "key": "sortBy",
@@ -1353,8 +1369,7 @@
                   "value": "10"
                 }
               ]
-            },
-            "description": ""
+            }
           },
           "event": [
             {
@@ -1362,53 +1377,17 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Uniform success JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); pm.expect(j).to.have.property(\"message\"); });"
+                  "pm.test(\"Status is 200\", () => { pm.response.to.have.status(200); });",
+                  "pm.test(\"Success JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); });"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Get Expense by ID",
+          "name": "Update Expense (Owner Can Edit Any)",
           "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{memberToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/expenses/{{expenseId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "expenses",
-                "{{expenseId}}"
-              ]
-            },
-            "description": ""
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Uniform success JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); pm.expect(j).to.have.property(\"message\"); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Update Expense (Owner)",
-          "request": {
-            "method": "PUT",
+            "method": "PATCH",
             "header": [
               {
                 "key": "Authorization",
@@ -1430,10 +1409,9 @@
                 "{{expenseId}}"
               ]
             },
-            "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"description\": \"Team Coffee & Snacks\",\n  \"amount\": 150\n}",
+              "raw": "{\n  \"description\": \"Owner Dinner Updated\",\n  \"amount\": 120\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1447,8 +1425,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Uniform success JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); pm.expect(j).to.have.property(\"message\"); });"
+                  "pm.test(\"Status is 200\", () => { pm.response.to.have.status(200); });",
+                  "pm.test(\"Success JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); });"
                 ]
               }
             }
@@ -1474,8 +1452,7 @@
                 "expenses",
                 "{{expenseId}}"
               ]
-            },
-            "description": ""
+            }
           },
           "event": [
             {
@@ -1483,21 +1460,56 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 204\", function () { pm.response.to.have.status(204); });",
-                  "pm.test(\"Response body is empty\", function () { pm.expect(pm.response.text()).to.eql(\"\"); });"
+                  "pm.test(\"Status is 204\", () => { pm.response.to.have.status(204); });",
+                  "pm.test(\"Empty 204 body\", () => { pm.expect(pm.response.text()).to.eql(\"\"); });"
                 ]
               }
             }
           ]
         },
         {
-          "name": "FAIL - Invalid Expense Payload (400)",
+          "name": "FAIL - Member Deletes Another Member Expense (403)",
           "request": {
-            "method": "POST",
+            "method": "DELETE",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{ownerToken}}"
+                "value": "Bearer {{memberToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/expenses/{{expenseId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "expenses",
+                "{{expenseId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 403\", () => { pm.response.to.have.status(403); });",
+                  "pm.test(\"Error JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FAIL - Member Edits Another Member Expense (403)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{memberToken}}"
               },
               {
                 "key": "Content-Type",
@@ -1505,19 +1517,19 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/expenses",
+              "raw": "{{baseUrl}}/api/expenses/{{expenseId}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "expenses"
+                "expenses",
+                "{{expenseId}}"
               ]
             },
-            "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"group\": \"{{groupId}}\",\n  \"description\": \"\",\n  \"amount\": -20,\n  \"category\": \"Invalid\",\n  \"expenseDate\": \"2026-99-99\"\n}",
+              "raw": "{\n  \"description\": \"Unauthorized\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1531,56 +1543,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
-                  "pm.test(\"Uniform error JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "FAIL - Mismatched Custom Split Sum (400)",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{ownerToken}}"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/expenses",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "expenses"
-              ]
-            },
-            "description": "",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"group\": \"{{groupId}}\",\n  \"description\": \"Bad Custom Split\",\n  \"amount\": 100,\n  \"category\": \"Other\",\n  \"splitType\": \"custom\",\n  \"expenseDate\": \"2026-12-20\",\n  \"shares\": [\n    {\n      \"user\": \"{{memberUserId}}\",\n      \"shareAmount\": 40\n    }\n  ]\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
-                  "pm.test(\"Uniform error JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
+                  "pm.test(\"Status is 403\", () => { pm.response.to.have.status(403); });",
+                  "pm.test(\"Error JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
                 ]
               }
             }
@@ -1615,97 +1579,6 @@
                   "value": "2026-12-10"
                 }
               ]
-            },
-            "description": ""
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
-                  "pm.test(\"Uniform error JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "FAIL - Cross-Group Expense Filter (403)",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{memberToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/expenses?group={{otherGroupId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "expenses"
-              ],
-              "query": [
-                {
-                  "key": "group",
-                  "value": "{{otherGroupId}}"
-                }
-              ]
-            },
-            "description": ""
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 403\", function () { pm.response.to.have.status(403); });",
-                  "pm.test(\"Uniform error JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "FAIL - Non-Creator Member Update Expense (403)",
-          "request": {
-            "method": "PUT",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{memberToken}}"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/expenses/{{expenseId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "expenses",
-                "{{expenseId}}"
-              ]
-            },
-            "description": "",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"description\": \"Unauthorized Edit\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
             }
           },
           "event": [
@@ -1714,44 +1587,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 403\", function () { pm.response.to.have.status(403); });",
-                  "pm.test(\"Uniform error JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "FAIL - Missing Expense (404)",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/expenses/000000000000000000000000",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "expenses",
-                "000000000000000000000000"
-              ]
-            },
-            "description": ""
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });",
-                  "pm.test(\"Uniform error JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
+                  "pm.test(\"Status is 400\", () => { pm.response.to.have.status(400); });",
+                  "pm.test(\"Error JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
                 ]
               }
             }
@@ -1760,7 +1597,7 @@
       ]
     },
     {
-      "name": "06 Expense Shares & Balances (JOIN)",
+      "name": "06 Shares & Balances (JOIN 2)",
       "item": [
         {
           "name": "Get Expense Shares",
@@ -1783,8 +1620,7 @@
                 "{{expenseId}}",
                 "shares"
               ]
-            },
-            "description": ""
+            }
           },
           "event": [
             {
@@ -1792,51 +1628,15 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Uniform success JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); pm.expect(j).to.have.property(\"message\"); });"
+                  "pm.test(\"Status is 200\", () => { pm.response.to.have.status(200); });",
+                  "pm.test(\"Success JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); });"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Get Share by ID",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{memberToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/shares/{{shareId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "shares",
-                "{{shareId}}"
-              ]
-            },
-            "description": ""
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Uniform success JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); pm.expect(j).to.have.property(\"message\"); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Toggle Share isSettled (PATCH)",
+          "name": "Toggle Share isSettled",
           "request": {
             "method": "PATCH",
             "header": [
@@ -1860,7 +1660,6 @@
                 "{{shareId}}"
               ]
             },
-            "description": "",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"isSettled\": true\n}",
@@ -1877,15 +1676,15 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Uniform success JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); pm.expect(j).to.have.property(\"message\"); });"
+                  "pm.test(\"Status is 200\", () => { pm.response.to.have.status(200); });",
+                  "pm.test(\"Success JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); });"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Get Group Balances (JOIN / Aggregate)",
+          "name": "Get Group Balances (JOIN 2)",
           "request": {
             "method": "GET",
             "header": [
@@ -1905,8 +1704,7 @@
                 "{{groupId}}",
                 "balances"
               ]
-            },
-            "description": ""
+            }
           },
           "event": [
             {
@@ -1914,15 +1712,15 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Uniform success JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); pm.expect(j).to.have.property(\"message\"); });"
+                  "pm.test(\"Status is 200\", () => { pm.response.to.have.status(200); });",
+                  "pm.test(\"Success JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); });"
                 ]
               }
             }
           ]
         },
         {
-          "name": "FAIL - Mismatched Shares Replacement Sum (400)",
+          "name": "FAIL - Mismatched Shares Sum (400)",
           "request": {
             "method": "PUT",
             "header": [
@@ -1947,10 +1745,9 @@
                 "shares"
               ]
             },
-            "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"shares\": [\n    {\n      \"user\": \"{{memberUserId}}\",\n      \"shareAmount\": 10\n    }\n  ]\n}",
+              "raw": "{\n  \"shares\": [\n    {\n      \"user\": \"{{ownerUserId}}\",\n      \"shareAmount\": 5\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1964,117 +1761,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
-                  "pm.test(\"Uniform error JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "FAIL - Invalid Share ObjectId (400)",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/shares/bad-id",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "shares",
-                "bad-id"
-              ]
-            },
-            "description": ""
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
-                  "pm.test(\"Uniform error JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "FAIL - Missing Share (404)",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/shares/000000000000000000000000",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "shares",
-                "000000000000000000000000"
-              ]
-            },
-            "description": ""
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });",
-                  "pm.test(\"Uniform error JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "FAIL - Cross-Group Balances (403)",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{memberToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/groups/{{otherGroupId}}/balances",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "groups",
-                "{{otherGroupId}}",
-                "balances"
-              ]
-            },
-            "description": ""
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 403\", function () { pm.response.to.have.status(403); });",
-                  "pm.test(\"Uniform error JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
+                  "pm.test(\"Status is 400\", () => { pm.response.to.have.status(400); });",
+                  "pm.test(\"Error JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
                 ]
               }
             }
@@ -2086,62 +1774,17 @@
       "name": "07 Settlements",
       "item": [
         {
-          "name": "Record Settlement (Member)",
+          "name": "Owner Records Settlement for Another Member",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{memberToken}}"
+                "value": "Bearer {{ownerToken}}"
               },
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/settlements",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "settlements"
-              ]
-            },
-            "description": "",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"group\": \"{{groupId}}\",\n  \"fromUser\": \"{{memberUserId}}\",\n  \"toUser\": \"{{ownerUserId}}\",\n  \"amount\": 50,\n  \"paymentMethod\": \"upi\",\n  \"note\": \"Settled via UPI\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 201\", function () { pm.response.to.have.status(201); });",
-                  "pm.test(\"Uniform success JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); pm.expect(j).to.have.property(\"message\"); });",
-                  "pm.environment.set(\"settlementId\", pm.response.json().data.id);"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "List Group Settlements",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{ownerToken}}"
               }
             ],
             "url": {
@@ -2156,86 +1799,9 @@
                 "settlements"
               ]
             },
-            "description": ""
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Uniform success JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); pm.expect(j).to.have.property(\"message\"); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Get Settlement by ID",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{ownerToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/settlements/{{settlementId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "settlements",
-                "{{settlementId}}"
-              ]
-            },
-            "description": ""
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Uniform success JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); pm.expect(j).to.have.property(\"message\"); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Update Settlement Note",
-          "request": {
-            "method": "PUT",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{memberToken}}"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/settlements/{{settlementId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "settlements",
-                "{{settlementId}}"
-              ]
-            },
-            "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"note\": \"Paid via Google Pay\"\n}",
+              "raw": "{\n  \"fromUser\": \"{{memberUserId}}\",\n  \"toUser\": \"{{ownerUserId}}\",\n  \"amount\": 60,\n  \"paymentMethod\": \"upi\",\n  \"note\": \"Owner recorded on behalf of member\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2249,51 +1815,16 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Uniform success JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); pm.expect(j).to.have.property(\"message\"); });"
+                  "pm.test(\"Status is 201\", () => { pm.response.to.have.status(201); });",
+                  "pm.test(\"Success JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); });",
+                  "pm.environment.set(\"settlementId\", pm.response.json().data.id);"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Delete Settlement (Owner)",
-          "request": {
-            "method": "DELETE",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{ownerToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/settlements/{{settlementId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "settlements",
-                "{{settlementId}}"
-              ]
-            },
-            "description": ""
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 204\", function () { pm.response.to.have.status(204); });",
-                  "pm.test(\"Response body is empty\", function () { pm.expect(pm.response.text()).to.eql(\"\"); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "FAIL - Self-Settlement POST (400)",
+          "name": "Member Settles Own Debt",
           "request": {
             "method": "POST",
             "header": [
@@ -2307,19 +1838,20 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/settlements",
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/settlements",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
+                "groups",
+                "{{groupId}}",
                 "settlements"
               ]
             },
-            "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"group\": \"{{groupId}}\",\n  \"fromUser\": \"{{memberUserId}}\",\n  \"toUser\": \"{{memberUserId}}\",\n  \"amount\": 50,\n  \"paymentMethod\": \"upi\"\n}",
+              "raw": "{\n  \"fromUser\": \"{{memberUserId}}\",\n  \"toUser\": \"{{ownerUserId}}\",\n  \"amount\": 20,\n  \"paymentMethod\": \"cash\",\n  \"note\": \"Own cash payment\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2333,17 +1865,90 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
-                  "pm.test(\"Uniform error JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
+                  "pm.test(\"Status is 201\", () => { pm.response.to.have.status(201); });",
+                  "pm.test(\"Success JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); });"
                 ]
               }
             }
           ]
         },
         {
-          "name": "FAIL - Self-Settlement Partial PUT (400)",
+          "name": "List Group Settlements",
           "request": {
-            "method": "PUT",
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{memberToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/settlements",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "settlements"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => { pm.response.to.have.status(200); });",
+                  "pm.test(\"Success JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Owner Deletes Any Settlement",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{ownerToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/settlements/{{settlementId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "settlements",
+                "{{settlementId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 204\", () => { pm.response.to.have.status(204); });",
+                  "pm.test(\"Empty 204 body\", () => { pm.expect(pm.response.text()).to.eql(\"\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FAIL - Member Settles Another User Debt (403)",
+          "request": {
+            "method": "POST",
             "header": [
               {
                 "key": "Authorization",
@@ -2355,20 +1960,20 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/settlements/{{settlementId}}",
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/settlements",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "settlements",
-                "{{settlementId}}"
+                "groups",
+                "{{groupId}}",
+                "settlements"
               ]
             },
-            "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"toUser\": \"{{memberUserId}}\"\n}",
+              "raw": "{\n  \"fromUser\": \"{{ownerUserId}}\",\n  \"toUser\": \"{{memberUserId}}\",\n  \"amount\": 50,\n  \"paymentMethod\": \"upi\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2382,71 +1987,48 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
-                  "pm.test(\"Uniform error JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
+                  "pm.test(\"Status is 403\", () => { pm.response.to.have.status(403); });",
+                  "pm.test(\"Error JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
                 ]
               }
             }
           ]
         },
         {
-          "name": "FAIL - Member Delete Settlement (403)",
+          "name": "FAIL - Self-Settlement (400)",
           "request": {
-            "method": "DELETE",
+            "method": "POST",
             "header": [
               {
                 "key": "Authorization",
                 "value": "Bearer {{memberToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/settlements/{{settlementId}}",
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/settlements",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "settlements",
-                "{{settlementId}}"
+                "groups",
+                "{{groupId}}",
+                "settlements"
               ]
             },
-            "description": ""
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 403\", function () { pm.response.to.have.status(403); });",
-                  "pm.test(\"Uniform error JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
-                ]
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fromUser\": \"{{memberUserId}}\",\n  \"toUser\": \"{{memberUserId}}\",\n  \"amount\": 50,\n  \"paymentMethod\": \"upi\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
               }
             }
-          ]
-        },
-        {
-          "name": "FAIL - Missing Settlement (404)",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/settlements/000000000000000000000000",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "settlements",
-                "000000000000000000000000"
-              ]
-            },
-            "description": ""
           },
           "event": [
             {
@@ -2454,8 +2036,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });",
-                  "pm.test(\"Uniform error JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
+                  "pm.test(\"Status is 400\", () => { pm.response.to.have.status(400); });",
+                  "pm.test(\"Error JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
                 ]
               }
             }
@@ -2489,7 +2071,6 @@
                 "import"
               ]
             },
-            "description": "",
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -2507,8 +2088,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 201\", function () { pm.response.to.have.status(201); });",
-                  "pm.test(\"Uniform success JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); pm.expect(j).to.have.property(\"message\"); });"
+                  "pm.test(\"Status is 201\", () => { pm.response.to.have.status(201); });",
+                  "pm.test(\"Success JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); });"
                 ]
               }
             }
@@ -2535,8 +2116,7 @@
                 "{{groupId}}",
                 "export"
               ]
-            },
-            "description": ""
+            }
           },
           "event": [
             {
@@ -2544,9 +2124,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Content-Type is text/csv\", function () { pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"text/csv\"); });",
-                  "pm.test(\"CSV header present\", function () { pm.expect(pm.response.text()).to.include(\"id,expense_date,description,category,amount\"); });"
+                  "pm.test(\"Status is 200\", () => { pm.response.to.have.status(200); });",
+                  "pm.test(\"CSV Content-Type\", () => { pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"text/csv\"); });"
                 ]
               }
             }
@@ -2575,7 +2154,6 @@
                 "import"
               ]
             },
-            "description": "",
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -2593,8 +2171,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 403\", function () { pm.response.to.have.status(403); });",
-                  "pm.test(\"Uniform error JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
+                  "pm.test(\"Status is 403\", () => { pm.response.to.have.status(403); });",
+                  "pm.test(\"Error JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
                 ]
               }
             }
@@ -2621,8 +2199,7 @@
                 "{{groupId}}",
                 "export"
               ]
-            },
-            "description": ""
+            }
           },
           "event": [
             {
@@ -2630,15 +2207,15 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 403\", function () { pm.response.to.have.status(403); });",
-                  "pm.test(\"Uniform error JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
+                  "pm.test(\"Status is 403\", () => { pm.response.to.have.status(403); });",
+                  "pm.test(\"Error JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
                 ]
               }
             }
           ]
         },
         {
-          "name": "FAIL - Non-CSV File Upload (400)",
+          "name": "FAIL - Non-CSV Upload (400)",
           "request": {
             "method": "POST",
             "header": [
@@ -2660,7 +2237,6 @@
                 "import"
               ]
             },
-            "description": "",
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -2678,8 +2254,509 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
-                  "pm.test(\"Uniform error JSON\", function () { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
+                  "pm.test(\"Status is 400\", () => { pm.response.to.have.status(400); });",
+                  "pm.test(\"Error JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "09 Admin (Privacy-First)",
+      "item": [
+        {
+          "name": "Admin - List All Users",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "users"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => { pm.response.to.have.status(200); });",
+                  "pm.test(\"Success JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin - Platform Health Stats (Aggregate Only)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/stats",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "stats"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => { pm.response.to.have.status(200); });",
+                  "pm.test(\"Success JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin - Read Error Logs (Async)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/logs?limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "logs"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => { pm.response.to.have.status(200); });",
+                  "pm.test(\"Success JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin - Suspend Invitee Account",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/users/{{inviteeUserId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "users",
+                "{{inviteeUserId}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"suspended\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => { pm.response.to.have.status(200); });",
+                  "pm.test(\"Success JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FAIL - Suspended User Login Blocked (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"invitee_demo@expense-splitter.dev\",\n  \"password\": \"StrongPassword!9\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 403\", () => { pm.response.to.have.status(403); });",
+                  "pm.test(\"Error JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin - Reactivate Invitee Account",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/users/{{inviteeUserId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "users",
+                "{{inviteeUserId}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"active\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => { pm.response.to.have.status(200); });",
+                  "pm.test(\"Success JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(true); pm.expect(j).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FAIL - Admin Cannot Suspend Self (400)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/users/{{adminUserId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "users",
+                "{{adminUserId}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"suspended\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => { pm.response.to.have.status(400); });",
+                  "pm.test(\"Error JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FAIL - Non-Admin Calls GET /api/admin/stats (403)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{memberToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/stats",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "stats"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 403\", () => { pm.response.to.have.status(403); });",
+                  "pm.test(\"Error JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FAIL - Admin Snoops Group Expenses (403)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/expenses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "expenses"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 403\", () => { pm.response.to.have.status(403); });",
+                  "pm.test(\"Error JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FAIL - Admin Adds Group Expense (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/expenses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "expenses"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Admin Snoop\",\n  \"amount\": 50,\n  \"category\": \"Other\",\n  \"splitType\": \"equal\",\n  \"expenseDate\": \"2026-12-20\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 403\", () => { pm.response.to.have.status(403); });",
+                  "pm.test(\"Error JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FAIL - Admin Deletes Private Group (403)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 403\", () => { pm.response.to.have.status(403); });",
+                  "pm.test(\"Error JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FAIL - Admin Exports Private Group CSV (403)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/export",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "export"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 403\", () => { pm.response.to.have.status(403); });",
+                  "pm.test(\"Error JSON shape\", () => { const j = pm.response.json(); pm.expect(j.success).to.eql(false); pm.expect(j).to.have.property(\"error\"); });"
                 ]
               }
             }

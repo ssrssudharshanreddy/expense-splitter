@@ -3,10 +3,10 @@ import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import Alert from '../components/Alert';
 import { useAuth } from '../context/AuthContext';
-import { extractApiError } from '../lib/api';
+import { extractApiError, isAccountSuspendedError } from '../lib/api';
 
 export default function LoginPage() {
-  const { user, login } = useAuth();
+  const { user, login, suspendedMessage, clearSuspendedMessage } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [email, setEmail] = useState('');
@@ -15,10 +15,10 @@ export default function LoginPage() {
   const [error, setError] = useState(null);
 
   if (user) {
-    return <Navigate to="/groups" replace />;
+    return <Navigate to={user.role === 'admin' ? '/admin' : '/groups'} replace />;
   }
 
-  const from = location.state?.from?.pathname || '/groups';
+  const from = location.state?.from?.pathname;
   const registeredMessage = location.state?.registeredEmail
     ? `Account created for ${location.state.registeredEmail}. Please sign in.`
     : null;
@@ -26,12 +26,21 @@ export default function LoginPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError(null);
+    clearSuspendedMessage();
     setSubmitting(true);
     try {
-      await login(email.trim(), password);
-      navigate(from, { replace: true });
+      const signedInUser = await login(email.trim(), password);
+      const target = from || (signedInUser?.role === 'admin' ? '/admin' : '/groups');
+      navigate(target, { replace: true });
     } catch (err) {
-      setError(extractApiError(err, 'Login failed'));
+      if (isAccountSuspendedError(err)) {
+        setError({
+          message: 'Your account has been suspended by an administrator.',
+          details: [],
+        });
+      } else {
+        setError(extractApiError(err, 'Login failed'));
+      }
     } finally {
       setSubmitting(false);
     }
@@ -48,6 +57,7 @@ export default function LoginPage() {
         </div>
 
         {registeredMessage && <Alert variant="success" message={registeredMessage} />}
+        {!error && suspendedMessage && <Alert variant="error" message={suspendedMessage} />}
         {error && <Alert variant="error" message={error.message} details={error.details} />}
 
         <form onSubmit={handleSubmit} className="space-y-4">

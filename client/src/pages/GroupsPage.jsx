@@ -1,4 +1,4 @@
-import { Loader2, Pencil, Plus, Trash2, Users } from 'lucide-react';
+import { Check, Loader2, Mail, Pencil, Plus, Trash2, Users, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Alert from '../components/Alert';
@@ -11,8 +11,10 @@ import { getId, isGroupManager } from '../lib/format';
 export default function GroupsPage() {
   const { user } = useAuth();
   const [groups, setGroups] = useState([]);
+  const [invitations, setInvitations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [inviteBusyId, setInviteBusyId] = useState(null);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingGroup, setEditingGroup] = useState(null);
@@ -20,14 +22,16 @@ export default function GroupsPage() {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState(null);
 
-  const canCreate = user?.role === 'admin' || user?.role === 'group_owner';
-
-  const fetchGroups = useCallback(async () => {
+  const fetchAll = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await api.get('/groups');
-      setGroups(res.data.data || []);
+      const [gRes, iRes] = await Promise.all([
+        api.get('/groups'),
+        api.get('/groups/invitations/me'),
+      ]);
+      setGroups(gRes.data.data || []);
+      setInvitations(iRes.data.data || []);
     } catch (err) {
       setError(extractApiError(err, 'Failed to load groups'));
     } finally {
@@ -36,8 +40,22 @@ export default function GroupsPage() {
   }, []);
 
   useEffect(() => {
-    fetchGroups();
-  }, [fetchGroups]);
+    fetchAll();
+  }, [fetchAll]);
+
+  const handleRespondInvite = async (invite, action) => {
+    const groupId = getId(invite.group);
+    setInviteBusyId(groupId);
+    setError(null);
+    try {
+      await api.patch(`/groups/${groupId}/invitations/respond`, { action });
+      await fetchAll();
+    } catch (err) {
+      setError(extractApiError(err, `Failed to ${action} invitation`));
+    } finally {
+      setInviteBusyId(null);
+    }
+  };
 
   const openCreate = () => {
     setEditingGroup(null);
@@ -68,7 +86,7 @@ export default function GroupsPage() {
         await api.post('/groups', payload);
       }
       setModalOpen(false);
-      await fetchGroups();
+      await fetchAll();
     } catch (err) {
       setFormError(extractApiError(err, 'Could not save group'));
     } finally {
@@ -82,7 +100,7 @@ export default function GroupsPage() {
     }
     try {
       await api.delete(`/groups/${getId(group)}`);
-      await fetchGroups();
+      await fetchAll();
     } catch (err) {
       setError(extractApiError(err, 'Failed to delete group'));
     }
@@ -94,37 +112,80 @@ export default function GroupsPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">Groups</h1>
           <p className="text-sm text-slate-500">
-            {user?.role === 'admin'
-              ? 'Viewing all groups as admin.'
-              : 'Groups you own or have joined.'}
+            Create a group to own it, or open groups you actively belong to.
           </p>
         </div>
 
-        {canCreate && (
-          <button
-            type="button"
-            onClick={openCreate}
-            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700"
-          >
-            <Plus className="h-4 w-4" />
-            New Group
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={openCreate}
+          className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700"
+        >
+          <Plus className="h-4 w-4" />
+          New Group
+        </button>
       </div>
 
       {error && <Alert variant="error" message={error.message} details={error.details} />}
+
+      {/* Pending Invitations */}
+      {invitations.length > 0 && (
+        <div className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
+          <div className="flex items-center gap-2 text-sm font-bold text-amber-900">
+            <Mail className="h-4 w-4 text-amber-600" />
+            Pending Group Invitations ({invitations.length})
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {invitations.map((inv) => {
+              const gId = getId(inv.group);
+              const busy = inviteBusyId === gId;
+              return (
+                <div
+                  key={getId(inv)}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-white p-3.5"
+                >
+                  <div>
+                    <div className="font-semibold text-slate-900">
+                      {inv.group?.name || 'Group'}
+                    </div>
+                    <div className="text-xs text-slate-500">
+                      Owner: {inv.group?.owner?.name || 'Owner'}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleRespondInvite(inv, 'accept')}
+                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                    >
+                      {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                      Accept
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleRespondInvite(inv, 'decline')}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                      Decline
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {loading ? (
         <EmptyState loading title="Loading groups..." />
       ) : groups.length === 0 ? (
         <EmptyState
           icon={Users}
-          title="No groups yet"
-          description={
-            canCreate
-              ? 'Create your first group to start splitting expenses.'
-              : 'Ask a group owner to add you using Copy ID from the top bar.'
-          }
+          title="No active groups yet"
+          description="Create a new group or accept a pending invitation above."
         />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

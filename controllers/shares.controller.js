@@ -9,7 +9,9 @@ import { createHttpError, getId, isValidObjectId, sendSuccess } from '../utils/h
 import { fromPaise, toPaise, validateCustomShares } from '../utils/money.js';
 
 const objectIdSchema = z.string().refine(isValidObjectId, 'Invalid ObjectId');
-const idParamSchema = z.object({ id: objectIdSchema });
+const expenseParamSchema = z.object({ expenseId: objectIdSchema });
+const groupParamSchema = z.object({ groupId: objectIdSchema });
+const shareParamSchema = z.object({ id: objectIdSchema });
 
 const replaceSharesSchema = z.object({
   shares: z
@@ -28,10 +30,12 @@ const patchShareSchema = z.object({
     .transform((v) => v === true || v === 1),
 });
 
-async function getGroupMemberSet(groupId) {
+async function getActiveGroupMemberSet(groupId) {
   const group = await Group.findById(groupId).select('_id owner name').lean();
   if (!group) return null;
-  const memberships = await Membership.find({ group: groupId }).select('user').lean();
+  const memberships = await Membership.find({ group: groupId, status: 'active' })
+    .select('user')
+    .lean();
   const memberIds = new Set(memberships.map((m) => getId(m.user)));
   memberIds.add(getId(group.owner));
   return { group, memberIds };
@@ -72,20 +76,10 @@ function buildSuggestedSettlements(balances) {
 
 export async function getExpenseShares(req, res, next) {
   try {
-    const params = idParamSchema.parse(req.params);
+    const params = expenseParamSchema.parse(req.params);
     req.validated = { params };
 
-    const expense = await Expense.findById(params.id).select('_id group').lean();
-    if (!expense) return next(createHttpError(404, 'Expense not found'));
-
-    if (req.user.role !== 'admin') {
-      const groupInfo = await getGroupMemberSet(getId(expense.group));
-      if (!groupInfo || !groupInfo.memberIds.has(req.user.id)) {
-        return next(createHttpError(403, 'Forbidden: you are not a member of this group'));
-      }
-    }
-
-    const shares = await ExpenseShare.find({ expense: params.id })
+    const shares = await ExpenseShare.find({ expense: params.expenseId })
       .populate('user', SAFE_USER_FIELDS)
       .sort({ _id: 1 })
       .lean();
@@ -103,48 +97,51 @@ export async function getExpenseShares(req, res, next) {
 
 export async function replaceExpenseShares(req, res, next) {
   try {
-    const params = idParamSchema.parse(req.params);
+    const params = expenseParamSchema.parse(req.params);
     const body = replaceSharesSchema.parse(req.body);
     req.validated = { params, body };
 
-    const expense = await Expense.findById(params.id)
-      .select('_id group createdBy amount')
+    const expense = await Expense.findById(params.expenseId)
+      .select('_id group createdBy payer amount')
       .lean();
     if (!expense) return next(createHttpError(404, 'Expense not found'));
 
-    const groupInfo = await getGroupMemberSet(getId(expense.group));
     const canEdit =
-      req.user.role === 'admin' ||
-      getId(groupInfo.group.owner) === req.user.id ||
-      getId(expense.createdBy) === req.user.id;
+      req.groupMembership?.role === 'group_owner' ||
+      getId(expense.createdBy) === req.user.id ||
+      getId(expense.payer) === req.user.id;
     if (!canEdit) {
       return next(
-        createHttpError(403, 'Forbidden: only admin, group owner, or creator can update shares')
+        createHttpError(
+          403,
+          'Forbidden: only group owner, creator, or payer can update shares'
+        )
       );
     }
 
+    const groupInfo = await getActiveGroupMemberSet(getId(expense.group));
     const normalized = validateCustomShares(
       toPaise(expense.amount),
       body.shares,
       groupInfo.memberIds
     );
 
-    await ExpenseShare.deleteMany({ expense: params.id });
+    await ExpenseShare.deleteMany({ expense: params.expenseId });
     await ExpenseShare.insertMany(
       normalized.map((s) => ({
-        expense: params.id,
+        expense: params.expenseId,
         user: s.user,
         shareAmount: s.shareAmount,
         isSettled: false,
       }))
     );
     await Expense.findByIdAndUpdate(
-      params.id,
+      params.expenseId,
       { splitType: 'custom' },
       { returnDocument: 'after', runValidators: true }
     );
 
-    const shares = await ExpenseShare.find({ expense: params.id })
+    const shares = await ExpenseShare.find({ expense: params.expenseId })
       .populate('user', SAFE_USER_FIELDS)
       .sort({ _id: 1 })
       .lean();
@@ -162,7 +159,7 @@ export async function replaceExpenseShares(req, res, next) {
 
 export async function getShareById(req, res, next) {
   try {
-    const params = idParamSchema.parse(req.params);
+    const params = shareParamSchema.parse(req.params);
     req.validated = { params };
 
     const share = await ExpenseShare.findById(params.id)
@@ -171,11 +168,9 @@ export async function getShareById(req, res, next) {
       .lean();
     if (!share) return next(createHttpError(404, 'Expense share not found'));
 
-    if (req.user.role !== 'admin') {
-      const groupInfo = await getGroupMemberSet(getId(share.expense.group));
-      if (!groupInfo || !groupInfo.memberIds.has(req.user.id)) {
-        return next(createHttpError(403, 'Forbidden: you are not a member of this group'));
-      }
+    const groupInfo = await getActiveGroupMemberSet(getId(share.expense.group));
+    if (!groupInfo || !groupInfo.memberIds.has(req.user.id)) {
+      return next(createHttpError(403, 'Forbidden: active group membership required'));
     }
 
     return sendSuccess(res, 200, { ...share, id: getId(share) }, 'Expense share retrieved successfully');
@@ -186,7 +181,7 @@ export async function getShareById(req, res, next) {
 
 export async function updateShareSettled(req, res, next) {
   try {
-    const params = idParamSchema.parse(req.params);
+    const params = shareParamSchema.parse(req.params);
     const body = patchShareSchema.parse(req.body);
     req.validated = { params, body };
 
@@ -195,17 +190,26 @@ export async function updateShareSettled(req, res, next) {
       .lean();
     if (!share) return next(createHttpError(404, 'Expense share not found'));
 
-    const group = await Group.findById(share.expense.group).select('owner').lean();
+    const membership = await Membership.findOne({
+      group: share.expense.group,
+      user: req.user.id,
+      status: 'active',
+    }).lean();
+
+    const isOwner = membership?.role === 'group_owner';
+    if (!membership) {
+      return next(createHttpError(403, 'Forbidden: active group membership required'));
+    }
+
     const canToggle =
-      req.user.role === 'admin' ||
-      getId(group?.owner) === req.user.id ||
+      isOwner ||
       getId(share.expense.payer) === req.user.id ||
       getId(share.user) === req.user.id;
     if (!canToggle) {
       return next(
         createHttpError(
           403,
-          'Forbidden: only admin, group owner, payer, or share owner can update settled status'
+          'Forbidden: only group owner, payer, or share owner can update settled status'
         )
       );
     }
@@ -230,18 +234,21 @@ export async function updateShareSettled(req, res, next) {
   }
 }
 
+// JOIN 2: aggregate balances strictly across ACTIVE memberships
 export async function getGroupBalances(req, res, next) {
   try {
-    const params = idParamSchema.parse(req.params);
+    const params = groupParamSchema.parse(req.params);
     req.validated = { params };
 
-    const group = await Group.findById(params.id).select('_id name owner').lean();
+    const group = await Group.findById(params.groupId).select('_id name owner').lean();
     if (!group) return next(createHttpError(404, 'Group not found'));
 
     const [memberships, expenses, settlements] = await Promise.all([
-      Membership.find({ group: params.id }).populate('user', SAFE_USER_FIELDS).lean(),
-      Expense.find({ group: params.id }).select('_id payer amount').lean(),
-      Settlement.find({ group: params.id }).select('fromUser toUser amount').lean(),
+      Membership.find({ group: params.groupId, status: 'active' })
+        .populate('user', SAFE_USER_FIELDS)
+        .lean(),
+      Expense.find({ group: params.groupId }).select('_id payer amount').lean(),
+      Settlement.find({ group: params.groupId }).select('fromUser toUser amount').lean(),
     ]);
 
     const shares = await ExpenseShare.find({ expense: { $in: expenses.map((e) => e._id) } })
@@ -274,7 +281,7 @@ export async function getGroupBalances(req, res, next) {
           user_id: uid,
           name: m.user.name,
           email: m.user.email,
-          member_role: m.memberRole,
+          member_role: m.role,
           total_paid: fromPaise(totalPaid),
           total_owed: fromPaise(totalOwed),
           settlements_sent: fromPaise(sent),

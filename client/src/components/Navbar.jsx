@@ -1,6 +1,6 @@
-import { Check, Copy, LogOut, Wallet } from 'lucide-react';
+import { Check, Copy, LogOut, ShieldCheck, Wallet } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { getId, ROLE_BADGE_STYLES } from '../lib/format';
 
@@ -59,6 +59,22 @@ export default function Navbar() {
 
         {user && (
           <div className="flex items-center gap-2 sm:gap-3">
+            {user.role === 'admin' && (
+              <NavLink
+                to="/admin"
+                className={({ isActive }) =>
+                  `inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                    isActive
+                      ? 'border-purple-300 bg-purple-100 text-purple-800'
+                      : 'border-purple-200 bg-purple-50 text-purple-700 hover:bg-purple-100'
+                  }`
+                }
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Admin Panel</span>
+              </NavLink>
+            )}
+
             <div className="hidden text-right sm:block">
               <div className="text-sm font-semibold text-slate-800">{user.name}</div>
               <div className="text-xs text-slate-500">{user.email}</div>

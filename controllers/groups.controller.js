@@ -1,15 +1,15 @@
+import mongoose from 'mongoose';
 import { z } from 'zod';
 import Expense from '../models/Expense.js';
 import ExpenseShare from '../models/ExpenseShare.js';
 import Group from '../models/Group.js';
 import Membership from '../models/Membership.js';
 import Settlement from '../models/Settlement.js';
-import User from '../models/User.js';
 import { SAFE_USER_FIELDS } from '../utils/constants.js';
 import { createHttpError, getId, isValidObjectId, sendSuccess } from '../utils/http.js';
 
 const objectIdSchema = z.string().refine(isValidObjectId, 'Invalid ObjectId');
-const idParamSchema = z.object({ id: objectIdSchema });
+const groupParamSchema = z.object({ groupId: objectIdSchema });
 
 const createGroupSchema = z.object({
   name: z.string().trim().min(2, 'Group name must be at least 2 characters').max(100),
@@ -26,20 +26,26 @@ const updateGroupSchema = z
     message: 'Provide at least one field to update (name or description)',
   });
 
+const transferOwnershipSchema = z.object({
+  newOwnerId: objectIdSchema,
+});
+
+function isReplicaSetTopology() {
+  try {
+    const type = mongoose.connection.getClient()?.topology?.description?.type || '';
+    return type.includes('ReplicaSet') || type === 'Sharded';
+  } catch {
+    return false;
+  }
+}
+
 export async function createGroup(req, res, next) {
   try {
     const body = createGroupSchema.parse(req.body);
     req.validated = { body };
 
-    const ownerId =
-      req.user.role === 'admin' && body.owner !== undefined ? body.owner : req.user.id;
-
-    if (req.user.role === 'admin' && body.owner !== undefined) {
-      const ownerExists = await User.exists({ _id: ownerId });
-      if (!ownerExists) {
-        return next(createHttpError(404, 'Specified owner user not found'));
-      }
-    }
+    // Privacy-first: creator is always the sole initial owner (no admin override)
+    const ownerId = req.user.id;
 
     const group = await Group.create({
       name: body.name,
@@ -50,7 +56,8 @@ export async function createGroup(req, res, next) {
     await Membership.create({
       group: group._id,
       user: ownerId,
-      memberRole: 'group_owner',
+      role: 'group_owner',
+      status: 'active',
     });
 
     const populated = await Group.findById(group._id)
@@ -70,24 +77,19 @@ export async function createGroup(req, res, next) {
 
 export async function listGroups(req, res, next) {
   try {
-    let groups;
-    if (req.user.role === 'admin') {
-      groups = await Group.find()
-        .populate('owner', SAFE_USER_FIELDS)
-        .sort({ createdAt: -1 })
-        .lean();
-    } else {
-      const joinedIds = await Membership.find({ user: req.user.id }).distinct('group');
-      groups = await Group.find({
-        $or: [{ owner: req.user.id }, { _id: { $in: joinedIds } }],
-      })
-        .populate('owner', SAFE_USER_FIELDS)
-        .sort({ createdAt: -1 })
-        .lean();
-    }
+    // Privacy-first: every user (including admin) only sees groups they actively belong to
+    const activeGroupIds = await Membership.find({
+      user: req.user.id,
+      status: 'active',
+    }).distinct('group');
+
+    const groups = await Group.find({ _id: { $in: activeGroupIds } })
+      .populate('owner', SAFE_USER_FIELDS)
+      .sort({ createdAt: -1 })
+      .lean();
 
     const counts = await Membership.aggregate([
-      { $match: { group: { $in: groups.map((g) => g._id) } } },
+      { $match: { group: { $in: groups.map((g) => g._id) }, status: 'active' } },
       { $group: { _id: '$group', count: { $sum: 1 } } },
     ]);
     const countMap = new Map(counts.map((c) => [String(c._id), c.count]));
@@ -106,17 +108,21 @@ export async function listGroups(req, res, next) {
 
 export async function getGroupById(req, res, next) {
   try {
-    const params = idParamSchema.parse(req.params);
+    const params = groupParamSchema.parse(req.params);
     req.validated = { params };
 
-    const group = await Group.findById(params.id)
+    const group = await Group.findById(params.groupId)
       .populate('owner', SAFE_USER_FIELDS)
       .lean();
     if (!group) {
       return next(createHttpError(404, 'Group not found'));
     }
 
-    const memberCount = await Membership.countDocuments({ group: group._id });
+    const memberCount = await Membership.countDocuments({
+      group: group._id,
+      status: 'active',
+    });
+
     return sendSuccess(
       res,
       200,
@@ -130,7 +136,7 @@ export async function getGroupById(req, res, next) {
 
 export async function updateGroup(req, res, next) {
   try {
-    const params = idParamSchema.parse(req.params);
+    const params = groupParamSchema.parse(req.params);
     const body = updateGroupSchema.parse(req.body);
     req.validated = { params, body };
 
@@ -138,7 +144,7 @@ export async function updateGroup(req, res, next) {
     if (body.name !== undefined) updates.name = body.name;
     if (body.description !== undefined) updates.description = body.description;
 
-    const updated = await Group.findByIdAndUpdate(params.id, updates, {
+    const updated = await Group.findByIdAndUpdate(params.groupId, updates, {
       returnDocument: 'after',
       runValidators: true,
     })
@@ -149,7 +155,11 @@ export async function updateGroup(req, res, next) {
       return next(createHttpError(404, 'Group not found'));
     }
 
-    const memberCount = await Membership.countDocuments({ group: updated._id });
+    const memberCount = await Membership.countDocuments({
+      group: updated._id,
+      status: 'active',
+    });
+
     return sendSuccess(
       res,
       200,
@@ -163,24 +173,130 @@ export async function updateGroup(req, res, next) {
 
 export async function deleteGroup(req, res, next) {
   try {
-    const params = idParamSchema.parse(req.params);
+    const params = groupParamSchema.parse(req.params);
     req.validated = { params };
 
-    const exists = await Group.exists({ _id: params.id });
+    const exists = await Group.exists({ _id: params.groupId });
     if (!exists) {
       return next(createHttpError(404, 'Group not found'));
     }
 
-    const expenseIds = await Expense.find({ group: params.id }).distinct('_id');
+    const expenseIds = await Expense.find({ group: params.groupId }).distinct('_id');
     await Promise.all([
       ExpenseShare.deleteMany({ expense: { $in: expenseIds } }),
-      Expense.deleteMany({ group: params.id }),
-      Settlement.deleteMany({ group: params.id }),
-      Membership.deleteMany({ group: params.id }),
-      Group.deleteOne({ _id: params.id }),
+      Expense.deleteMany({ group: params.groupId }),
+      Settlement.deleteMany({ group: params.groupId }),
+      Membership.deleteMany({ group: params.groupId }),
+      Group.deleteOne({ _id: params.groupId }),
     ]);
 
     return res.status(204).send();
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export async function transferOwnership(req, res, next) {
+  try {
+    const params = groupParamSchema.parse(req.params);
+    const body = transferOwnershipSchema.parse(req.body);
+    req.validated = { params, body };
+
+    const group = await Group.findById(params.groupId).lean();
+    if (!group) {
+      return next(createHttpError(404, 'Group not found'));
+    }
+
+    const previousOwnerId = getId(group.owner);
+    if (body.newOwnerId === previousOwnerId) {
+      return next(createHttpError(400, 'Selected user is already the group owner'));
+    }
+
+    const targetMembership = await Membership.findOne({
+      group: params.groupId,
+      user: body.newOwnerId,
+    }).lean();
+
+    if (!targetMembership) {
+      return next(createHttpError(404, 'Target user is not a member of this group'));
+    }
+    if (targetMembership.status !== 'active') {
+      return next(
+        createHttpError(400, 'Ownership can only be transferred to an active member')
+      );
+    }
+
+    // Use a MongoDB transaction on replica sets (Atlas); ordered swap with rollback on standalone
+    if (isReplicaSetTopology()) {
+      const session = await mongoose.startSession();
+      try {
+        await session.withTransaction(async () => {
+          await Membership.updateOne(
+            { group: params.groupId, user: previousOwnerId },
+            { $set: { role: 'member' } },
+            { session }
+          );
+          await Membership.updateOne(
+            { group: params.groupId, user: body.newOwnerId },
+            { $set: { role: 'group_owner', status: 'active' } },
+            { session }
+          );
+          await Group.updateOne(
+            { _id: params.groupId },
+            { $set: { owner: body.newOwnerId } },
+            { session }
+          );
+        });
+      } finally {
+        await session.endSession();
+      }
+    } else {
+      // Demote old owner first so uniq_active_group_owner partial index stays satisfied
+      await Membership.updateOne(
+        { group: params.groupId, user: previousOwnerId },
+        { $set: { role: 'member' } }
+      );
+      try {
+        await Membership.updateOne(
+          { group: params.groupId, user: body.newOwnerId },
+          { $set: { role: 'group_owner', status: 'active' } }
+        );
+        await Group.updateOne(
+          { _id: params.groupId },
+          { $set: { owner: body.newOwnerId } }
+        );
+      } catch (swapErr) {
+        // Best-effort rollback on standalone MongoDB
+        await Membership.updateOne(
+          { group: params.groupId, user: body.newOwnerId },
+          { $set: { role: 'member' } }
+        );
+        await Membership.updateOne(
+          { group: params.groupId, user: previousOwnerId },
+          { $set: { role: 'group_owner', status: 'active' } }
+        );
+        await Group.updateOne(
+          { _id: params.groupId },
+          { $set: { owner: previousOwnerId } }
+        );
+        throw swapErr;
+      }
+    }
+
+    const updated = await Group.findById(params.groupId)
+      .populate('owner', SAFE_USER_FIELDS)
+      .lean();
+    const memberCount = await Membership.countDocuments({
+      group: updated._id,
+      status: 'active',
+    });
+
+    return sendSuccess(
+      res,
+      200,
+      { ...updated, id: getId(updated), memberCount },
+      'Group ownership transferred successfully'
+    );
   } catch (err) {
     return next(err);
   }

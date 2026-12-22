@@ -6,8 +6,13 @@ const __dirname = path.dirname(__filename);
 
 export const PROJECT_ROOT = path.resolve(__dirname, '..');
 
-export const ROLES = ['admin', 'group_owner', 'member'];
-export const MEMBER_ROLES = ['group_owner', 'member'];
+// Global platform roles (separate from per-group membership roles)
+export const ROLES = ['admin', 'user'];
+export const USER_STATUSES = ['active', 'suspended'];
+// Per-group membership roles & statuses
+export const GROUP_ROLES = ['group_owner', 'member'];
+export const MEMBERSHIP_STATUSES = ['pending', 'active'];
+
 export const CATEGORIES = [
   'Food',
   'Transport',
@@ -21,7 +26,7 @@ export const SPLIT_TYPES = ['equal', 'custom'];
 export const SOURCES = ['manual', 'csv_import'];
 export const PAYMENT_METHODS = ['upi', 'cash', 'bank_transfer', 'card', 'other'];
 
-export const SAFE_USER_FIELDS = 'name email role';
+export const SAFE_USER_FIELDS = 'name email role status';
 
 export function resolveFromRoot(targetPath) {
   return path.isAbsolute(targetPath)

@@ -66,10 +66,12 @@ export default function GroupDetailPage() {
     );
   }
 
+  const activeMembers = members.filter((m) => m.status === 'active');
+
   const tabs = [
     { id: 'expenses', label: 'Expenses', icon: Receipt },
     { id: 'balances', label: 'Balances & Settlements', icon: Scale },
-    { id: 'members', label: `Members (${members.length})`, icon: Users },
+    { id: 'members', label: `Members (${activeMembers.length})`, icon: Users },
   ];
   if (canManageGroup) {
     tabs.push({ id: 'csv', label: 'CSV', icon: FileSpreadsheet });
@@ -128,7 +130,7 @@ export default function GroupDetailPage() {
         <ExpensesTab
           groupId={groupId}
           group={group}
-          members={members}
+          members={activeMembers}
           canManageGroup={canManageGroup}
           refreshTick={refreshTick}
           onDataChange={bumpRefresh}
@@ -138,7 +140,7 @@ export default function GroupDetailPage() {
       {activeTab === 'balances' && (
         <BalancesTab
           groupId={groupId}
-          members={members}
+          members={activeMembers}
           canManageGroup={canManageGroup}
           refreshTick={refreshTick}
           onDataChange={bumpRefresh}

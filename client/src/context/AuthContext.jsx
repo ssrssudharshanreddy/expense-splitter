@@ -7,12 +7,20 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(() => localStorage.getItem(TOKEN_STORAGE_KEY));
   const [loading, setLoading] = useState(() => Boolean(localStorage.getItem(TOKEN_STORAGE_KEY)));
+  const [suspendedMessage, setSuspendedMessage] = useState('');
 
-  const clearAuth = useCallback(() => {
+  const clearAuth = useCallback((info) => {
     localStorage.removeItem(TOKEN_STORAGE_KEY);
     setToken(null);
     setUser(null);
+    if (info?.reason === 'suspended') {
+      setSuspendedMessage(
+        info.message || 'Your account has been suspended by an administrator.'
+      );
+    }
   }, []);
+
+  const clearSuspendedMessage = useCallback(() => setSuspendedMessage(''), []);
 
   useEffect(() => {
     setUnauthorizedHandler(clearAuth);
@@ -33,8 +41,20 @@ export function AuthProvider({ children }) {
           setUser(res.data.data);
           setToken(storedToken);
         }
-      } catch {
-        if (active) clearAuth();
+      } catch (err) {
+        if (active) {
+          const msg = String(err?.response?.data?.error || '');
+          const suspended =
+            err?.response?.status === 403 && msg.toLowerCase().includes('account is suspended');
+          clearAuth(
+            suspended
+              ? {
+                  reason: 'suspended',
+                  message: 'Your account has been suspended by an administrator.',
+                }
+              : undefined
+          );
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -49,6 +69,7 @@ export function AuthProvider({ children }) {
     const res = await api.post('/auth/login', { email, password });
     const { token: nextToken, user: nextUser } = res.data.data;
     localStorage.setItem(TOKEN_STORAGE_KEY, nextToken);
+    setSuspendedMessage('');
     setToken(nextToken);
     setUser(nextUser);
     return nextUser;
@@ -59,10 +80,24 @@ export function AuthProvider({ children }) {
     return res.data.data;
   }, []);
 
-  const logout = useCallback(() => clearAuth(), [clearAuth]);
+  const logout = useCallback(() => {
+    setSuspendedMessage('');
+    clearAuth();
+  }, [clearAuth]);
 
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, register, logout }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        token,
+        loading,
+        suspendedMessage,
+        clearSuspendedMessage,
+        login,
+        register,
+        logout,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

@@ -102,7 +102,7 @@ export async function importExpensesCsv(req, res, next) {
       return next(createHttpError(400, 'CSV file is required (field name: "file")'));
     }
 
-    const groupId = req.params.id;
+    const groupId = req.params.groupId || req.params.id;
     if (!isValidObjectId(groupId)) {
       return next(createHttpError(400, 'Invalid group id'));
     }
@@ -112,7 +112,10 @@ export async function importExpensesCsv(req, res, next) {
       return next(createHttpError(404, 'Group not found'));
     }
 
-    const memberships = await Membership.find({ group: groupId }).select('user').lean();
+    // Split imported expenses across ACTIVE members only (never charge pending invitees)
+    const memberships = await Membership.find({ group: groupId, status: 'active' })
+      .select('user')
+      .lean();
     const memberIds = [...new Set([getId(group.owner), ...memberships.map((m) => getId(m.user))])];
 
     let rowNumber = 0;

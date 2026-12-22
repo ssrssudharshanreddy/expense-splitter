@@ -20,6 +20,14 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+const SUSPENDED_MESSAGE = 'Your account has been suspended by an administrator.';
+
+function isSuspendedError(error) {
+  const status = error?.response?.status;
+  const msg = String(error?.response?.data?.error || '');
+  return status === 403 && msg.toLowerCase().includes('account is suspended');
+}
+
 api.interceptors.response.use(
   (response) => response,
   (error) => {
@@ -27,13 +35,42 @@ api.interceptors.response.use(
     const url = error.config?.url || '';
     const isAuthAttempt = url.includes('/auth/login') || url.includes('/auth/register');
 
-    if (status === 401 && !isAuthAttempt) {
+    if (isSuspendedError(error) && !isAuthAttempt) {
       localStorage.removeItem(TOKEN_STORAGE_KEY);
-      if (unauthorizedHandler) unauthorizedHandler();
+      if (unauthorizedHandler) {
+        unauthorizedHandler({ reason: 'suspended', message: SUSPENDED_MESSAGE });
+      }
+    } else if (status === 401 && !isAuthAttempt) {
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+      if (unauthorizedHandler) unauthorizedHandler({ reason: 'unauthorized' });
     }
     return Promise.reject(error);
   }
 );
+
+export function isAccountSuspendedError(error) {
+  return isSuspendedError(error);
+}
+
+export async function getAdminStats() {
+  const res = await api.get('/admin/stats');
+  return res.data.data;
+}
+
+export async function getAdminUsers() {
+  const res = await api.get('/admin/users');
+  return res.data.data;
+}
+
+export async function updateUserStatus(userId, status) {
+  const res = await api.patch(`/admin/users/${userId}/status`, { status });
+  return res.data.data;
+}
+
+export async function getAdminLogs(limit = 50) {
+  const res = await api.get('/admin/logs', { params: { limit } });
+  return res.data.data;
+}
 
 export function extractApiError(error, fallback = 'Something went wrong') {
   const data = error?.response?.data;

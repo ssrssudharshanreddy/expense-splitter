@@ -12,8 +12,14 @@ export const PAYMENT_METHODS = ['upi', 'cash', 'bank_transfer', 'card', 'other']
 
 export const ROLE_BADGE_STYLES = {
   admin: 'bg-purple-100 text-purple-800 border-purple-200',
+  user: 'bg-slate-100 text-slate-700 border-slate-200',
   group_owner: 'bg-indigo-100 text-indigo-800 border-indigo-200',
   member: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+};
+
+export const USER_STATUS_BADGE_STYLES = {
+  active: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+  suspended: 'bg-red-100 text-red-700 border-red-200',
 };
 
 export const CATEGORY_BADGE_STYLES = {
@@ -71,5 +77,5 @@ export function todayIso() {
 
 export function isGroupManager(user, group) {
   if (!user || !group) return false;
-  return user.role === 'admin' || getId(group.owner) === getId(user);
+  return getId(group.owner) === getId(user);
 }

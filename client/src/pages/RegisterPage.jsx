@@ -8,7 +8,7 @@ import { extractApiError } from '../lib/api';
 export default function RegisterPage() {
   const { user, register } = useAuth();
   const navigate = useNavigate();
-  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'member' });
+  const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
 
@@ -25,7 +25,6 @@ export default function RegisterPage() {
         name: form.name.trim(),
         email: form.email.trim(),
         password: form.password,
-        role: form.role,
       });
       navigate('/login', { replace: true, state: { registeredEmail: created.email } });
     } catch (err) {
@@ -41,7 +40,7 @@ export default function RegisterPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">Create account</h1>
           <p className="mt-1 text-sm text-slate-500">
-            Register as a group member or group owner.
+            Create any group to become its owner, or accept invites from friends.
           </p>
         </div>
 
@@ -90,20 +89,6 @@ export default function RegisterPage() {
               placeholder="StrongPass!1"
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
             />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
-              Role
-            </label>
-            <select
-              value={form.role}
-              onChange={(e) => setForm({ ...form, role: e.target.value })}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-            >
-              <option value="member">member — join groups &amp; track expenses</option>
-              <option value="group_owner">group_owner — create &amp; manage groups</option>
-            </select>
           </div>
 
           <button

@@ -1,60 +1,108 @@
+import Expense from '../models/Expense.js';
 import Group from '../models/Group.js';
 import Membership from '../models/Membership.js';
+import Settlement from '../models/Settlement.js';
 import { createHttpError, getId, isValidObjectId } from '../utils/http.js';
 
-export function authorizeRoles(...allowedRoles) {
-  return (req, _res, next) => {
-    if (!req.user) {
-      return next(createHttpError(401, 'Authentication required'));
-    }
-    if (!allowedRoles.includes(req.user.role)) {
-      return next(createHttpError(403, 'Forbidden: you do not have permission for this action'));
-    }
-    return next();
-  };
+export function requireAdmin(req, _res, next) {
+  if (!req.user) {
+    return next(createHttpError(401, 'Authentication required'));
+  }
+  if (req.user.role !== 'admin') {
+    return next(createHttpError(403, 'Forbidden: admin access required'));
+  }
+  return next();
 }
 
-export function ensureGroupAccess({ ownerOnly = false, paramName = 'id' } = {}) {
+async function resolveGroupId(req) {
+  if (req.params.groupId) {
+    return { groupId: req.params.groupId };
+  }
+
+  const expenseParam =
+    req.params.expenseId ||
+    (req.baseUrl?.endsWith('/expenses') && req.params.id ? req.params.id : null);
+  if (expenseParam) {
+    if (!isValidObjectId(expenseParam)) {
+      throw createHttpError(400, 'Invalid expense id');
+    }
+    const expense = await Expense.findById(expenseParam).select('_id group createdBy payer').lean();
+    if (!expense) {
+      throw createHttpError(404, 'Expense not found');
+    }
+    req.expense = expense;
+    return { groupId: getId(expense.group) };
+  }
+
+  const settlementParam =
+    req.params.settlementId ||
+    (req.baseUrl?.endsWith('/settlements') && req.params.id ? req.params.id : null);
+  if (settlementParam) {
+    if (!isValidObjectId(settlementParam)) {
+      throw createHttpError(400, 'Invalid settlement id');
+    }
+    const settlement = await Settlement.findById(settlementParam)
+      .select('_id group fromUser toUser')
+      .lean();
+    if (!settlement) {
+      throw createHttpError(404, 'Settlement not found');
+    }
+    req.settlement = settlement;
+    return { groupId: getId(settlement.group) };
+  }
+
+  if (req.params.id) {
+    return { groupId: req.params.id };
+  }
+  if (req.body?.group) {
+    return { groupId: req.body.group };
+  }
+
+  throw createHttpError(400, 'Group identifier is required');
+}
+
+// Privacy-first RBAC: NO admin bypass on private group data.
+// Every caller (including admin) must hold an 'active' membership matching allowedGroupRoles.
+export function requireGroupRole(...allowedGroupRoles) {
   return async (req, _res, next) => {
     try {
       if (!req.user) {
         return next(createHttpError(401, 'Authentication required'));
       }
 
-      const groupId = req.params[paramName];
+      const { groupId } = await resolveGroupId(req);
       if (!isValidObjectId(groupId)) {
-        return next(createHttpError(400, `Invalid group id in parameter "${paramName}"`));
+        return next(createHttpError(400, 'Invalid group id'));
       }
 
-      if (req.user.role === 'admin') {
-        return next();
-      }
-
-      const group = await Group.findById(groupId).select('_id owner').lean();
+      const group = await Group.findById(groupId).select('_id owner name').lean();
       if (!group) {
         return next(createHttpError(404, 'Group not found'));
       }
 
-      const isOwner = getId(group.owner) === req.user.id;
-      if (ownerOnly) {
-        if (!isOwner) {
-          return next(createHttpError(403, 'Forbidden: group owner access required'));
-        }
-        req.group = group;
-        return next();
-      }
+      const membership = await Membership.findOne({
+        group: groupId,
+        user: req.user.id,
+        status: 'active',
+      }).lean();
 
-      if (isOwner) {
-        req.group = group;
-        return next();
-      }
-
-      const membership = await Membership.exists({ group: groupId, user: req.user.id });
       if (!membership) {
-        return next(createHttpError(403, 'Forbidden: you are not a member of this group'));
+        return next(
+          createHttpError(403, 'Forbidden: active group membership required')
+        );
+      }
+
+      if (allowedGroupRoles.length > 0 && !allowedGroupRoles.includes(membership.role)) {
+        return next(
+          createHttpError(
+            403,
+            `Forbidden: requires group role ${allowedGroupRoles.join(' or ')}`
+          )
+        );
       }
 
       req.group = group;
+      req.groupMembership = membership;
       return next();
     } catch (err) {
       return next(err);

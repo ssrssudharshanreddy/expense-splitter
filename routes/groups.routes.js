@@ -4,10 +4,11 @@ import {
   deleteGroup,
   getGroupById,
   listGroups,
+  transferOwnership,
   updateGroup,
 } from '../controllers/groups.controller.js';
 import { authenticate } from '../middleware/auth.middleware.js';
-import { authorizeRoles, ensureGroupAccess } from '../middleware/rbac.middleware.js';
+import { requireGroupRole } from '../middleware/rbac.middleware.js';
 import { exportGroupCsv } from '../streams/exportCsv.stream.js';
 import {
   importExpensesCsv,
@@ -18,21 +19,30 @@ export const groupsRouter = Router();
 
 groupsRouter.use(authenticate);
 
-groupsRouter.post('/', authorizeRoles('admin', 'group_owner'), createGroup);
+// Any authenticated user can create a group (becomes its active group_owner)
+groupsRouter.post('/', createGroup);
 groupsRouter.get('/', listGroups);
-groupsRouter.get('/:id', ensureGroupAccess(), getGroupById);
-groupsRouter.put('/:id', ensureGroupAccess({ ownerOnly: true }), updateGroup);
-groupsRouter.delete('/:id', ensureGroupAccess({ ownerOnly: true }), deleteGroup);
+groupsRouter.get('/:groupId', requireGroupRole('group_owner', 'member'), getGroupById);
+groupsRouter.put('/:groupId', requireGroupRole('group_owner'), updateGroup);
+groupsRouter.patch('/:groupId', requireGroupRole('group_owner'), updateGroup);
+groupsRouter.delete('/:groupId', requireGroupRole('group_owner'), deleteGroup);
 
-// Phase 1 CSV stream endpoints (owner or admin only)
+// Atomic ownership transfer (current group_owner or global admin)
+groupsRouter.patch(
+  '/:groupId/transfer-ownership',
+  requireGroupRole('group_owner'),
+  transferOwnership
+);
+
+// CSV stream endpoints strictly restricted to group_owner and admin
 groupsRouter.post(
-  '/:id/expenses/import',
-  ensureGroupAccess({ ownerOnly: true }),
+  '/:groupId/expenses/import',
+  requireGroupRole('group_owner'),
   uploadCsvMiddleware,
   importExpensesCsv
 );
 groupsRouter.get(
-  '/:id/export',
-  ensureGroupAccess({ ownerOnly: true }),
+  '/:groupId/export',
+  requireGroupRole('group_owner'),
   exportGroupCsv
 );

@@ -20,7 +20,7 @@ function escapeCsvCell(value, { isText = false } = {}) {
 
 export async function exportGroupCsv(req, res, next) {
   try {
-    const groupId = req.params.id;
+    const groupId = req.params.groupId || req.params.id;
     if (!isValidObjectId(groupId)) {
       return next(createHttpError(400, 'Invalid group id'));
     }

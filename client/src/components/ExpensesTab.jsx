@@ -118,10 +118,11 @@ export default function ExpensesTab({
   };
 
   const canModifyExpense = (exp) =>
-    canManageGroup || getId(exp.createdBy) === currentUserId;
+    canManageGroup ||
+    getId(exp.createdBy) === currentUserId ||
+    getId(exp.payer) === currentUserId;
 
   const canToggleShare = (detail, share) =>
-    user?.role === 'admin' ||
     groupOwnerId === currentUserId ||
     getId(detail.payer) === currentUserId ||
     getId(share.user) === currentUserId;

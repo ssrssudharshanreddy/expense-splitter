@@ -15,6 +15,7 @@ export default function BalancesTab({
   onDataChange,
 }) {
   const { user } = useAuth();
+  const currentUserId = getId(user);
   const [balancesData, setBalancesData] = useState(null);
   const [settlements, setSettlements] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -179,44 +180,48 @@ export default function BalancesTab({
                     <th className="px-4 py-3">Method</th>
                     <th className="px-4 py-3">Note</th>
                     <th className="px-4 py-3 text-right">Amount</th>
-                    {canManageGroup && <th className="px-4 py-3 text-right">Action</th>}
+                    <th className="px-4 py-3 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {settlements.map((s) => (
-                    <tr key={getId(s)} className="hover:bg-slate-50/70">
-                      <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
-                        {formatDateInput(s.settledAt)}
-                      </td>
-                      <td className="px-4 py-3 font-medium text-slate-800">
-                        {s.fromUser?.name || 'Member'}
-                      </td>
-                      <td className="px-4 py-3 font-medium text-slate-800">
-                        {s.toUser?.name || 'Member'}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium uppercase text-slate-600">
-                          {s.paymentMethod}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-slate-500">{s.note || '—'}</td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right font-semibold text-emerald-700">
-                        {formatINR(s.amount)}
-                      </td>
-                      {canManageGroup && (
-                        <td className="px-4 py-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(s)}
-                            title="Delete settlement"
-                            className="rounded-lg p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
+                  {settlements.map((s) => {
+                    const canDelete =
+                      canManageGroup || getId(s.fromUser) === currentUserId;
+                    return (
+                      <tr key={getId(s)} className="hover:bg-slate-50/70">
+                        <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
+                          {formatDateInput(s.settledAt)}
                         </td>
-                      )}
-                    </tr>
-                  ))}
+                        <td className="px-4 py-3 font-medium text-slate-800">
+                          {s.fromUser?.name || 'Member'}
+                        </td>
+                        <td className="px-4 py-3 font-medium text-slate-800">
+                          {s.toUser?.name || 'Member'}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium uppercase text-slate-600">
+                            {s.paymentMethod}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-slate-500">{s.note || '—'}</td>
+                        <td className="whitespace-nowrap px-4 py-3 text-right font-semibold text-emerald-700">
+                          {formatINR(s.amount)}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          {canDelete && (
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(s)}
+                              title="Delete settlement"
+                              className="rounded-lg p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -228,7 +233,8 @@ export default function BalancesTab({
         <SettleUpModal
           groupId={groupId}
           memberOptions={memberOptions}
-          currentUserId={getId(user)}
+          currentUserId={currentUserId}
+          canSettleForOthers={canManageGroup}
           prefill={modalState.prefill}
           onClose={() => setModalState({ open: false, prefill: null })}
           onSaved={async () => {

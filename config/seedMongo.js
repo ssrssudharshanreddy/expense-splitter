@@ -10,18 +10,47 @@ import { closeDb, connectDb } from './db.js';
 
 const BCRYPT_ROUNDS = 10;
 
-// Demo-only seed accounts (documented in README.md — never use in production)
+// Demo-only seed accounts: 1 global admin + 5 regular global users
+// Ownership is assigned per group via Membership.role ('group_owner' | 'member')
 const SEED_USERS = [
   { name: 'Somula Sudharshan Reddy', email: 'admin@expense-splitter.dev', devPassword: 'DevAdmin!Login1', role: 'admin' },
-  { name: 'Setipalli Dinesh Kumar', email: 'dinesh@expense-splitter.dev', devPassword: 'DevOwner!Login1', role: 'group_owner' },
-  { name: 'Shaik Irfan Basha', email: 'irfan@expense-splitter.dev', devPassword: 'DevOwner!Login2', role: 'group_owner' },
-  { name: 'Siddi Lakshmi Prasanna', email: 'prasanna@expense-splitter.dev', devPassword: 'DevMember!Login1', role: 'member' },
-  { name: 'Sirigineedi Venkata Rama Kishore', email: 'kishore@expense-splitter.dev', devPassword: 'DevMember!Login2', role: 'member' },
-  { name: 'Vemula Anshu', email: 'anshu@expense-splitter.dev', devPassword: 'DevMember!Login3', role: 'member' },
+  { name: 'Setipalli Dinesh Kumar', email: 'dinesh@expense-splitter.dev', devPassword: 'DevOwner!Login1', role: 'user' },
+  { name: 'Shaik Irfan Basha', email: 'irfan@expense-splitter.dev', devPassword: 'DevOwner!Login2', role: 'user' },
+  { name: 'Siddi Lakshmi Prasanna', email: 'prasanna@expense-splitter.dev', devPassword: 'DevMember!Login1', role: 'user' },
+  { name: 'Sirigineedi Venkata Rama Kishore', email: 'kishore@expense-splitter.dev', devPassword: 'DevMember!Login2', role: 'user' },
+  { name: 'Vemula Anshu', email: 'anshu@expense-splitter.dev', devPassword: 'DevMember!Login3', role: 'user' },
 ];
+
+async function migrateLegacyDocs() {
+  // Upgrade any pre-refactor global roles ('group_owner'/'member' -> 'user') and default status
+  await User.collection.updateMany(
+    { role: { $in: ['group_owner', 'member'] } },
+    { $set: { role: 'user' } }
+  );
+  await User.collection.updateMany(
+    { status: { $exists: false } },
+    { $set: { status: 'active' } }
+  );
+
+  // Upgrade any pre-refactor memberships (memberRole -> role, add status: 'active')
+  const legacyMemberships = await Membership.collection
+    .find({ $or: [{ role: { $exists: false } }, { status: { $exists: false } }] })
+    .toArray();
+
+  for (const doc of legacyMemberships) {
+    const nextRole = doc.role || doc.memberRole || 'member';
+    const nextStatus = doc.status || 'active';
+    await Membership.collection.updateOne(
+      { _id: doc._id },
+      { $set: { role: nextRole, status: nextStatus }, $unset: { memberRole: '' } }
+    );
+  }
+}
 
 async function seedMongo() {
   await connectDb();
+  await migrateLegacyDocs();
+  await Membership.syncIndexes();
 
   const userIds = new Map();
   for (const userDef of SEED_USERS) {
@@ -34,6 +63,9 @@ async function seedMongo() {
         passwordHash,
         role: userDef.role,
       });
+    } else if (user.role !== userDef.role) {
+      user.role = userDef.role;
+      await user.save();
     }
     userIds.set(userDef.email, user._id);
   }
@@ -44,10 +76,10 @@ async function seedMongo() {
       description: 'Shared apartment rent, groceries, and utilities',
       ownerEmail: 'dinesh@expense-splitter.dev',
       members: [
-        { email: 'dinesh@expense-splitter.dev', memberRole: 'group_owner' },
-        { email: 'prasanna@expense-splitter.dev', memberRole: 'member' },
-        { email: 'kishore@expense-splitter.dev', memberRole: 'member' },
-        { email: 'anshu@expense-splitter.dev', memberRole: 'member' },
+        { email: 'dinesh@expense-splitter.dev', role: 'group_owner', status: 'active' },
+        { email: 'prasanna@expense-splitter.dev', role: 'member', status: 'active' },
+        { email: 'kishore@expense-splitter.dev', role: 'member', status: 'active' },
+        { email: 'anshu@expense-splitter.dev', role: 'member', status: 'active' },
       ],
     },
     {
@@ -55,10 +87,10 @@ async function seedMongo() {
       description: 'Weekend trip travel, stay, and food expenses',
       ownerEmail: 'irfan@expense-splitter.dev',
       members: [
-        { email: 'irfan@expense-splitter.dev', memberRole: 'group_owner' },
-        { email: 'dinesh@expense-splitter.dev', memberRole: 'member' },
-        { email: 'prasanna@expense-splitter.dev', memberRole: 'member' },
-        { email: 'kishore@expense-splitter.dev', memberRole: 'member' },
+        { email: 'irfan@expense-splitter.dev', role: 'group_owner', status: 'active' },
+        { email: 'dinesh@expense-splitter.dev', role: 'member', status: 'active' },
+        { email: 'prasanna@expense-splitter.dev', role: 'member', status: 'active' },
+        { email: 'kishore@expense-splitter.dev', role: 'member', status: 'active' },
       ],
     },
   ];
@@ -75,7 +107,7 @@ async function seedMongo() {
     for (const member of gDef.members) {
       await Membership.updateOne(
         { group: group._id, user: userIds.get(member.email) },
-        { $setOnInsert: { memberRole: member.memberRole } },
+        { $setOnInsert: { role: member.role, status: member.status } },
         { upsert: true }
       );
     }
