@@ -167,6 +167,7 @@ export async function getShareById(req, res, next) {
       .populate('expense', 'group payer amount title')
       .lean();
     if (!share) return next(createHttpError(404, 'Expense share not found'));
+    if (!share.expense) return next(createHttpError(404, 'Associated expense not found'));
 
     const groupInfo = await getActiveGroupMemberSet(getId(share.expense.group));
     if (!groupInfo || !groupInfo.memberIds.has(req.user.id)) {
@@ -189,6 +190,7 @@ export async function updateShareSettled(req, res, next) {
       .populate('expense', 'group payer')
       .lean();
     if (!share) return next(createHttpError(404, 'Expense share not found'));
+    if (!share.expense) return next(createHttpError(404, 'Associated expense not found'));
 
     const membership = await Membership.findOne({
       group: share.expense.group,

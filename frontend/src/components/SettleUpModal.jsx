@@ -73,7 +73,17 @@ export default function SettleUpModal({
             required
             disabled={!canSettleForOthers}
             value={form.fromUser}
-            onChange={(e) => setForm({ ...form, fromUser: e.target.value })}
+            onChange={(e) => {
+              const nextFrom = e.target.value;
+              setForm((prev) => ({
+                ...prev,
+                fromUser: nextFrom,
+                toUser:
+                  prev.toUser === nextFrom
+                    ? memberOptions.find((m) => m.id !== nextFrom)?.id || ''
+                    : prev.toUser,
+              }));
+            }}
             className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 disabled:bg-slate-100 disabled:text-slate-500"
           >
             {memberOptions.map((m) => (

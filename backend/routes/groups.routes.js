@@ -27,14 +27,14 @@ groupsRouter.put('/:groupId', requireGroupRole('group_owner'), updateGroup);
 groupsRouter.patch('/:groupId', requireGroupRole('group_owner'), updateGroup);
 groupsRouter.delete('/:groupId', requireGroupRole('group_owner'), deleteGroup);
 
-// Atomic ownership transfer (current group_owner or global admin)
+// Atomic ownership transfer (current group_owner only)
 groupsRouter.patch(
   '/:groupId/transfer-ownership',
   requireGroupRole('group_owner'),
   transferOwnership
 );
 
-// CSV stream endpoints strictly restricted to group_owner and admin
+// CSV stream endpoints strictly restricted to active group_owner
 groupsRouter.post(
   '/:groupId/expenses/import',
   requireGroupRole('group_owner'),

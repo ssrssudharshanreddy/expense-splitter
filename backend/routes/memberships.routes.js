@@ -16,14 +16,14 @@ membershipsRouter.use(authenticate);
 // Current user's pending invitations (registered before /:groupId routes)
 membershipsRouter.get('/invitations/me', listMyInvitations);
 
-// Invite member (creates pending membership; group_owner or admin only)
+// Invite member (creates pending membership; group_owner only)
 membershipsRouter.post('/:groupId/invitations', requireGroupRole('group_owner'), inviteMember);
 membershipsRouter.post('/:groupId/memberships', requireGroupRole('group_owner'), inviteMember);
 
 // Accept / decline own pending invitation
 membershipsRouter.patch('/:groupId/invitations/respond', respondToInvitation);
 
-// JOIN 1: List group members (active members, group_owner, or admin)
+// JOIN 1: List group members (active members or group_owner)
 membershipsRouter.get(
   '/:groupId/memberships',
   requireGroupRole('group_owner', 'member'),
@@ -35,7 +35,7 @@ membershipsRouter.get(
   listGroupMembers
 );
 
-// Remove member / cancel pending invite (group_owner or admin only)
+// Remove member / cancel pending invite (group_owner only)
 membershipsRouter.delete(
   '/:groupId/memberships/:userId',
   requireGroupRole('group_owner'),

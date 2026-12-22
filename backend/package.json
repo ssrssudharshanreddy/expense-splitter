@@ -10,8 +10,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "db:seed:mongo": "node config/seedMongo.js",
-    "csv:generate": "node samples/generate_large_csv.js"
+    "db:seed:mongo": "node config/seedMongo.js"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",

@@ -160,7 +160,7 @@ export async function respondToInvitation(req, res, next) {
 }
 
 // JOIN 1: populate memberships with safe user fields
-// Owners/admin see active + pending; regular members see active members only
+// Group owners see active + pending; regular members see active members only
 export async function listGroupMembers(req, res, next) {
   try {
     const params = groupParamSchema.parse(req.params);
@@ -184,7 +184,7 @@ export async function listGroupMembers(req, res, next) {
     return sendSuccess(
       res,
       200,
-      members.map(formatMembership),
+      members.filter((m) => m.user).map(formatMembership),
       'Group members retrieved successfully'
     );
   } catch (err) {

@@ -62,12 +62,14 @@ export default function ExpensesTab({
   const dateRangeInvalid = Boolean(startDate && endDate && startDate > endDate);
 
   useEffect(() => {
+    const trimmed = searchInput.trim();
+    if (trimmed === debouncedSearch) return undefined;
     const timer = setTimeout(() => {
-      setDebouncedSearch(searchInput.trim());
+      setDebouncedSearch(trimmed);
       setPage(1);
     }, 300);
     return () => clearTimeout(timer);
-  }, [searchInput]);
+  }, [searchInput, debouncedSearch]);
 
   const memberOptions = useMemo(
     () =>
@@ -209,7 +211,7 @@ export default function ExpensesTab({
       />
 
       {error && <Alert variant="error" message={error.message} details={error.details} />}
-      {shareError && <Alert variant="error" message={shareError.message} />}
+      {shareError && <Alert variant="error" message={shareError.message} details={shareError.details} />}
 
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         {loading ? (

@@ -14,7 +14,6 @@ const groupParamSchema = z.object({ groupId: objectIdSchema });
 const createGroupSchema = z.object({
   name: z.string().trim().min(2, 'Group name must be at least 2 characters').max(100),
   description: z.string().trim().max(500).optional(),
-  owner: objectIdSchema.optional(),
 });
 
 const updateGroupSchema = z

@@ -13,7 +13,7 @@ export default function RegisterPage() {
   const [error, setError] = useState(null);
 
   if (user) {
-    return <Navigate to="/groups" replace />;
+    return <Navigate to={user.role === 'admin' ? '/admin' : '/groups'} replace />;
   }
 
   const handleSubmit = async (e) => {

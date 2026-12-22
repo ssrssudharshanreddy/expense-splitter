@@ -138,6 +138,9 @@ export async function getSettlementById(req, res, next) {
 
     const settlement = await getPopulatedSettlement(params.settlementId);
     if (!settlement) return next(createHttpError(404, 'Settlement not found'));
+    if (req.params.groupId && getId(settlement.group) !== req.params.groupId) {
+      return next(createHttpError(404, 'Settlement not found in this group'));
+    }
 
     return sendSuccess(res, 200, settlement, 'Settlement retrieved successfully');
   } catch (err) {
@@ -153,6 +156,9 @@ export async function updateSettlement(req, res, next) {
 
     const existing = await Settlement.findById(params.settlementId).lean();
     if (!existing) return next(createHttpError(404, 'Settlement not found'));
+    if (req.params.groupId && getId(existing.group) !== req.params.groupId) {
+      return next(createHttpError(404, 'Settlement not found in this group'));
+    }
 
     if (!isGroupOwner(req) && getId(existing.fromUser) !== req.user.id) {
       return next(
@@ -217,6 +223,9 @@ export async function deleteSettlement(req, res, next) {
       .select('group fromUser')
       .lean();
     if (!existing) return next(createHttpError(404, 'Settlement not found'));
+    if (req.params.groupId && getId(existing.group) !== req.params.groupId) {
+      return next(createHttpError(404, 'Settlement not found in this group'));
+    }
 
     if (!isGroupOwner(req) && getId(existing.fromUser) !== req.user.id) {
       return next(

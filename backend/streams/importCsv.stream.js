@@ -228,7 +228,7 @@ export async function importExpensesCsv(req, res, next) {
 
     await pipeline(
       createReadStream(tempFilePath, { encoding: 'utf8' }),
-      csvParser({ mapHeaders: ({ header }) => header.trim().toLowerCase() }),
+      csvParser({ mapHeaders: ({ header }) => header.replace(/^\uFEFF/, '').trim().toLowerCase() }),
       validatorTransform,
       dbWritable
     );

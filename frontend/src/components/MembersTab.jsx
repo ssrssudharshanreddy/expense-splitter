@@ -1,6 +1,5 @@
 import { ArrowLeftRight, Loader2, Shield, Trash2, UserPlus } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { useAuth } from '../context/AuthContext';
+import { useState } from 'react';
 import api, { extractApiError } from '../lib/api';
 import { getId } from '../lib/format';
 import Alert from './Alert';
@@ -12,26 +11,12 @@ export default function MembersTab({
   canManageGroup,
   onMembersChange,
 }) {
-  const { user } = useAuth();
-  const isAdmin = user?.role === 'admin';
   const groupOwnerId = getId(group?.owner);
 
-  const [allUsers, setAllUsers] = useState([]);
   const [selectedUserId, setSelectedUserId] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
   const [successMsg, setSuccessMsg] = useState('');
-
-  useEffect(() => {
-    if (!isAdmin) return;
-    api
-      .get('/users')
-      .then((res) => setAllUsers(res.data.data || []))
-      .catch(() => setAllUsers([]));
-  }, [isAdmin]);
-
-  const memberIdSet = new Set(members.map((m) => getId(m.user)));
-  const availableUsers = allUsers.filter((u) => !memberIdSet.has(getId(u)));
 
   const handleInviteMember = async (e) => {
     e.preventDefault();
@@ -92,38 +77,21 @@ export default function MembersTab({
           <div>
             <h2 className="text-base font-bold text-slate-900">Invite Member</h2>
             <p className="text-xs text-slate-500">
-              {isAdmin
-                ? 'Select a user to send a pending group invitation.'
-                : 'Paste the user’s 24-character ObjectId to send a pending invitation (they can use "Copy ID" in the top bar).'}
+              Paste the user&apos;s 24-character ObjectId to send a pending invitation (they can
+              use &quot;Copy ID&quot; in the top bar).
             </p>
           </div>
 
           <div className="flex flex-col gap-3 sm:flex-row">
             <div className="flex-1">
-              {isAdmin ? (
-                <select
-                  required
-                  value={selectedUserId}
-                  onChange={(e) => setSelectedUserId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-indigo-500"
-                >
-                  <option value="">Choose a user...</option>
-                  {availableUsers.map((u) => (
-                    <option key={getId(u)} value={getId(u)}>
-                      {u.name} ({u.email})
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  type="text"
-                  required
-                  value={selectedUserId}
-                  onChange={(e) => setSelectedUserId(e.target.value)}
-                  placeholder="64f1c2... (User ObjectId)"
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 font-mono text-sm outline-none focus:border-indigo-500"
-                />
-              )}
+              <input
+                type="text"
+                required
+                value={selectedUserId}
+                onChange={(e) => setSelectedUserId(e.target.value)}
+                placeholder="64f1c2... (User ObjectId)"
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 font-mono text-sm outline-none focus:border-indigo-500"
+              />
             </div>
 
             <button

@@ -148,13 +148,15 @@ export default function BalancesTab({
                   <span className="text-lg font-bold text-indigo-700">
                     {formatINR(s.amount)}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => setModalState({ open: true, prefill: s })}
-                    className="rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
-                  >
-                    Settle
-                  </button>
+                  {(canManageGroup || s.from_user_id === currentUserId) && (
+                    <button
+                      type="button"
+                      onClick={() => setModalState({ open: true, prefill: s })}
+                      className="rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+                    >
+                      Settle
+                    </button>
+                  )}
                 </div>
               </div>
             ))}

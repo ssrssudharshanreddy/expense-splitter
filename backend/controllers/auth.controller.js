@@ -112,15 +112,3 @@ export async function getMe(req, res, next) {
     return next(err);
   }
 }
-
-export async function listUsers(_req, res, next) {
-  try {
-    const users = await User.find()
-      .select(`${SAFE_USER_FIELDS} createdAt updatedAt`)
-      .sort({ createdAt: 1 })
-      .lean();
-    return sendSuccess(res, 200, users.map(toSafeUser), 'Users retrieved successfully');
-  } catch (err) {
-    return next(err);
-  }
-}

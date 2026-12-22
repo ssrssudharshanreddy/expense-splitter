@@ -6,9 +6,14 @@ dist/
 data/
 logs/
 tmp/
+*.log
 *.db
 *.db-wal
 *.db-shm
 *.sqlite
 *.zip
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
 project_export.txt

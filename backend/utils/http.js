@@ -1,5 +1,3 @@
-import mongoose from 'mongoose';
-
 export function createHttpError(statusCode, message, details) {
   const err = new Error(message);
   err.statusCode = statusCode;
@@ -8,7 +6,7 @@ export function createHttpError(statusCode, message, details) {
 }
 
 export function isValidObjectId(value) {
-  return mongoose.isValidObjectId(value);
+  return typeof value === 'string' && /^[a-fA-F0-9]{24}$/.test(value);
 }
 
 export function getId(value) {
